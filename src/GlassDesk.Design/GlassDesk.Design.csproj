@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>GlassDesk.Design</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Shaders\LiquidGlass.ps" />
+    <None Include="Shaders\LiquidGlass.hlsl" />
+    <None Include="Shaders\compile.py" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GlassDesk.Core\GlassDesk.Core.csproj" />
+  </ItemGroup>
+</Project>

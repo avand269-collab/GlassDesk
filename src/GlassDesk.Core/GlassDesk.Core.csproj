@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>GlassDesk.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GlassDesk.Interop\GlassDesk.Interop.csproj" />
+  </ItemGroup>
+</Project>

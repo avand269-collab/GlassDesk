@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>GlassDesk.Interop</RootNamespace>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+</Project>

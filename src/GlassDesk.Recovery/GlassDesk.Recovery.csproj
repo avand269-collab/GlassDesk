@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>GlassDesk.Recovery</AssemblyName>
+    <RootNamespace>GlassDesk.Recovery</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>glassdesk.ico</ApplicationIcon>
+    <Product>GlassDesk Wiederherstellung</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GlassDesk.Core\GlassDesk.Core.csproj" />
+  </ItemGroup>
+</Project>
+

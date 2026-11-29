@@ -1,0 +1,363 @@
+<g:GlassWindow x:Class="GlassDesk.App.Finder.FinderWindow"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+               xmlns:g="clr-namespace:GlassDesk.Design.Controls;assembly=GlassDesk.Design"
+               xmlns:f="clr-namespace:GlassDesk.App.Finder"
+               Title="Explore 26" Width="1040" Height="660" MinWidth="640" MinHeight="380"
+               Material="Solid" TitleBarHeight="42" AllowDrop="True">
+    <g:GlassWindow.Resources>
+        <Style x:Key="ChromeSegment" TargetType="RadioButton" BasedOn="{StaticResource SegmentRadio}">
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style x:Key="SidebarHeader" TargetType="ListBoxItem">
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter Margin="10,14,0,4"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Symbolansicht -->
+        <Style x:Key="IconItem" TargetType="ListBoxItem">
+            <Setter Property="Width" Value="104"/>
+            <Setter Property="MinHeight" Value="112"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <StackPanel Background="Transparent" Opacity="{Binding Opacity}">
+                            <Border x:Name="IconBg" CornerRadius="7" Padding="4" Margin="0,6,0,0" HorizontalAlignment="Center">
+                                <Image Source="{Binding Icon}" Width="64" Height="64" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <Border x:Name="LabelBg" CornerRadius="4" Padding="5,1" Margin="0,3,0,0" HorizontalAlignment="Center">
+                                <Grid>
+                                    <TextBlock x:Name="Label" Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                               MaxWidth="96" MaxHeight="32" FontSize="12"/>
+                                    <f:InlineRename x:Name="Edit" Width="96" FontSize="12" Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <StackPanel x:Name="DriveInfo" Width="92" Margin="0,2,0,0" Visibility="Collapsed">
+                                <ProgressBar Height="4" Minimum="0" Maximum="1" Value="{Binding DriveUsed}" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource SliderTrackBrush}" BorderThickness="0"/>
+                                <TextBlock Text="{Binding DriveText}" FontSize="10" Opacity="0.65" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="IconBg" Property="Background" Value="{DynamicResource SidebarSelectionBrush}"/>
+                                <Setter TargetName="LabelBg" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                <Setter TargetName="Label" Property="Visibility" Value="Hidden"/>
+                                <Setter TargetName="Edit" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="LabelBg" Property="Background" Value="Transparent"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsDrive}" Value="True">
+                                <Setter TargetName="DriveInfo" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Listenansicht -->
+        <Style x:Key="ListRow" TargetType="ListViewItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Foreground" Value="{DynamicResource LabelPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="Bd" CornerRadius="6" Margin="8,0" Background="Transparent" Opacity="{Binding Opacity}">
+                            <GridViewRowPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverFillBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="GridViewColumnHeader">
+            <Setter Property="Foreground" Value="{DynamicResource LabelSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridViewColumnHeader">
+                        <Grid>
+                            <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,1,1" Padding="14,5,8,5">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Thumb x:Name="PART_HeaderGripper" HorizontalAlignment="Right" Width="6" Margin="0,0,-3,0" Cursor="SizeWE">
+                                <Thumb.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
+                            </Thumb>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverFillBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Spaltenansicht -->
+        <DataTemplate x:Key="ColumnRow" DataType="{x:Type f:FileItem}">
+            <DockPanel Height="22" Opacity="{Binding Opacity}">
+                <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock x:Name="Chevron" DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource SymbolFont}" FontSize="9" VerticalAlignment="Center" Opacity="0.6" Visibility="Collapsed"/>
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsFolder}" Value="True">
+                    <Setter TargetName="Chevron" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <Style x:Key="ColumnItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource LabelPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="6" Padding="8,1" Margin="6,0" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="BareList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="SelectionMode" Value="Extended"/>
+            <Setter Property="Foreground" Value="{DynamicResource LabelPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <ScrollViewer Focusable="False" Background="Transparent">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </g:GlassWindow.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= Seitenleiste ================= -->
+        <g:GlassPanel Margin="8" CornerRadius="18" Background="{DynamicResource SidebarPanelBrush}">
+            <DockPanel>
+                <g:TrafficLights DockPanel.Dock="Top" Margin="14,14,0,10" HorizontalAlignment="Left"/>
+                <ListBox x:Name="Sidebar" Style="{StaticResource SidebarList}" Margin="8,0,8,8" SelectionChanged="Sidebar_SelectionChanged"/>
+            </DockPanel>
+        </g:GlassPanel>
+
+        <!-- ================= Inhalt ================= -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="26"/>
+            </Grid.RowDefinitions>
+
+            <!-- Tabs -->
+            <ScrollViewer x:Name="TabScroller" VerticalAlignment="Bottom" Margin="4,0,120,0" Focusable="False"
+                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="TabStrip" Orientation="Horizontal"/>
+            </ScrollViewer>
+
+            <!-- Navigation, Windows-Pfad, Suche -->
+            <DockPanel Grid.Row="1" Margin="4,0,12,0" LastChildFill="True">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BackButton" Style="{StaticResource ToolbarButton}" Content="&#xE76B;" ToolTip="Zurück (Alt+←)" Click="Back_Click"/>
+                    <Button x:Name="ForwardButton" Style="{StaticResource ToolbarButton}" Content="&#xE76C;" ToolTip="Vorwärts (Alt+→)" Click="Forward_Click"/>
+                    <Button x:Name="UpButton" Style="{StaticResource ToolbarButton}" Content="&#xE74A;" ToolTip="Übergeordneter Ordner (Alt+↑)" Click="Up_Click"/>
+                    <Button Style="{StaticResource ToolbarButton}" Content="&#xE72C;" ToolTip="Aktualisieren (F5)" Click="Refresh_Click"/>
+                </StackPanel>
+                <TextBox x:Name="SearchBox" DockPanel.Dock="Right" Style="{StaticResource SearchBox}" Tag="Suchen" Width="200" VerticalAlignment="Center" Margin="10,0,0,0"
+                         TextChanged="Search_TextChanged" KeyDown="Search_KeyDown"/>
+                <Border x:Name="AddressBar" Background="{DynamicResource SegmentTrackBrush}" CornerRadius="15" Height="30" Margin="6,0,0,0" MouseLeftButtonDown="Address_MouseDown" Cursor="IBeam">
+                    <Grid Margin="10,0">
+                        <StackPanel x:Name="PathBar" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                        <TextBox x:Name="AddressBox" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource LabelPrimaryBrush}" CaretBrush="{DynamicResource LabelPrimaryBrush}" KeyDown="Address_KeyDown" LostKeyboardFocus="Address_LostFocus">
+                            <TextBox.Template>
+                                <ControlTemplate TargetType="TextBox">
+                                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                                </ControlTemplate>
+                            </TextBox.Template>
+                        </TextBox>
+                    </Grid>
+                </Border>
+            </DockPanel>
+
+            <!-- Befehle wie im Explorer -->
+            <DockPanel Grid.Row="2" Margin="4,0,12,0" LastChildFill="False">
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE8F4;" ToolTip="Neuer Ordner (Strg+Shift+N)" Click="NewFolder_Click"/>
+                <Border DockPanel.Dock="Left" Width="1" Height="18" Margin="6,0" Background="{DynamicResource SeparatorBrush}"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE8C6;" ToolTip="Ausschneiden (Strg+X)" Click="Cut_Click"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE8C8;" ToolTip="Kopieren (Strg+C)" Click="Copy_Click"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE77F;" ToolTip="Einfügen (Strg+V)" Click="Paste_Click"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE8AC;" ToolTip="Umbenennen (F2)" Click="Rename_Click"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE74D;" ToolTip="In den Papierkorb (Entf)" Click="Delete_Click"/>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolbarButton}" Content="&#xE946;" ToolTip="Eigenschaften (Alt+Eingabe)" Click="Info_Click"/>
+
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Content="&#xE712;" ToolTip="Weitere Aktionen" Click="More_Click"/>
+                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentedControl}" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="ViewIcons" GroupName="finderview" Style="{StaticResource ChromeSegment}" ToolTip="Symbole (Strg+1)" Checked="View_Checked" Tag="Icons">
+                            <TextBlock Style="{StaticResource SymbolText}" Text="&#xF0E2;" FontSize="13"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ViewList" GroupName="finderview" Style="{StaticResource ChromeSegment}" ToolTip="Liste (Strg+2)" Checked="View_Checked" Tag="List">
+                            <TextBlock Style="{StaticResource SymbolText}" Text="&#xE8FD;" FontSize="13"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ViewColumns" GroupName="finderview" Style="{StaticResource ChromeSegment}" ToolTip="Spalten (Strg+3)" Checked="View_Checked" Tag="Columns">
+                            <TextBlock Style="{StaticResource SymbolText}" Text="&#xE89A;" FontSize="13"/>
+                        </RadioButton>
+                        <RadioButton x:Name="ViewGallery" GroupName="finderview" Style="{StaticResource ChromeSegment}" ToolTip="Galerie (Strg+4)" Checked="View_Checked" Tag="Gallery">
+                            <TextBlock Style="{StaticResource SymbolText}" Text="&#xE8B9;" FontSize="13"/>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+
+            <!-- Ansichten + Vorschau -->
+            <Grid Grid.Row="3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition x:Name="PreviewColumn" Width="0"/>
+                </Grid.ColumnDefinitions>
+
+                <ListBox x:Name="IconView" Style="{StaticResource BareList}" ItemContainerStyle="{StaticResource IconItem}" Padding="8"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Margin="10,4"/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+
+                <ListView x:Name="ListViewCtl" Visibility="Collapsed" Background="Transparent" BorderThickness="0" SelectionMode="Extended"
+                          ItemContainerStyle="{StaticResource ListRow}" AlternationCount="2" Foreground="{DynamicResource LabelPrimaryBrush}"
+                          GridViewColumnHeader.Click="ListHeader_Click">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Name" Width="340">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="18" Height="18" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <Grid>
+                                                <TextBlock x:Name="N" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <f:InlineRename x:Name="E" Width="260" Visibility="Collapsed"/>
+                                            </Grid>
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                                <Setter TargetName="N" Property="Visibility" Value="Hidden"/>
+                                                <Setter TargetName="E" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Änderungsdatum" Width="170" DisplayMemberBinding="{Binding ModifiedText}"/>
+                            <GridViewColumn Header="Größe" Width="90" DisplayMemberBinding="{Binding SizeText}"/>
+                            <GridViewColumn Header="Art" Width="160" DisplayMemberBinding="{Binding Kind}"/>
+                            <GridViewColumn x:Name="LocationColumn" Header="Ort" Width="0" DisplayMemberBinding="{Binding Location}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+
+                <ScrollViewer x:Name="ColumnScroller" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ColumnHost" Orientation="Horizontal"/>
+                </ScrollViewer>
+
+                <Grid x:Name="GalleryView" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="104"/>
+                    </Grid.RowDefinitions>
+                    <Image x:Name="GalleryImage" Margin="30,20,30,10" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock x:Name="GalleryName" Grid.Row="1" HorizontalAlignment="Center" Style="{StaticResource HeadlineText}" Margin="0,0,0,8"/>
+                    <ListBox x:Name="GalleryStrip" Grid.Row="2" Style="{StaticResource BareList}" SelectionMode="Single" VirtualizingPanel.ScrollUnit="Pixel"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Margin="4,8" Padding="4" CornerRadius="8" BorderThickness="2" BorderBrush="Transparent">
+                                                <Image Source="{Binding Icon}" Width="64" Height="64" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                </Grid>
+
+                <TextBlock x:Name="EmptyText" Text="Dieser Ordner ist leer." Style="{StaticResource SecondaryText}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+
+                <!-- Vorschau -->
+                <Border Grid.Column="1" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1,0,0,0">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="PreviewPanel" Margin="18,10,18,18">
+                            <Image x:Name="PreviewImage" MaxHeight="220" Margin="0,0,0,12" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock x:Name="PreviewName" Style="{StaticResource HeadlineText}" FontSize="14" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="PreviewKind" Style="{StaticResource SecondaryText}" Margin="0,2,0,12"/>
+                            <TextBlock Text="Informationen" Style="{StaticResource HeadlineText}" Margin="0,0,0,6"/>
+                            <Grid x:Name="PreviewInfo"/>
+                            <TextBox x:Name="PreviewText" Margin="0,12,0,0" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Cascadia Mono, Consolas" FontSize="11"
+                                     MaxHeight="260" VerticalScrollBarVisibility="Auto" Visibility="Collapsed" Padding="6"/>
+                            <Button x:Name="PreviewMore" Content="Mehr …" HorizontalAlignment="Left" Margin="0,12,0,0" Click="Info_Click"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <!-- Status -->
+            <TextBlock x:Name="StatusText" Grid.Row="4" Margin="14,0" Style="{StaticResource CaptionText}" VerticalAlignment="Center"/>
+            <Border Grid.Row="4" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0" VerticalAlignment="Top"/>
+        </Grid>
+    </Grid>
+</g:GlassWindow>

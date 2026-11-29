@@ -1,0 +1,8 @@
+<!-- Einstiegspunkt: in App.xaml einbinden. Farben (hell/dunkel) setzt der ThemeManager zur Laufzeit davor. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="pack://application:,,,/GlassDesk.Design;component/Themes/Tokens.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/GlassDesk.Design;component/Themes/Controls.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

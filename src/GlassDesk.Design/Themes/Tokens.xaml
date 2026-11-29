@@ -1,0 +1,50 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Typografie: SF Pro wird automatisch benutzt, wenn es installiert ist
+         (oder in Assets\fonts liegt), sonst Segoe UI Variable. -->
+    <FontFamily x:Key="SystemFont">SF Pro Text, SF Pro, Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="DisplayFont">SF Pro Display, SF Pro, Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="RoundedFont">SF Pro Rounded, Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="SymbolFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <!-- macOS-Textgrößen (1 pt = 1 px bei 100 %) -->
+    <sys:Double x:Key="FontSizeLargeTitle">26</sys:Double>
+    <sys:Double x:Key="FontSizeTitle1">22</sys:Double>
+    <sys:Double x:Key="FontSizeTitle2">17</sys:Double>
+    <sys:Double x:Key="FontSizeTitle3">15</sys:Double>
+    <sys:Double x:Key="FontSizeHeadline">13</sys:Double>
+    <sys:Double x:Key="FontSizeBody">13</sys:Double>
+    <sys:Double x:Key="FontSizeCallout">12</sys:Double>
+    <sys:Double x:Key="FontSizeSubheadline">11</sys:Double>
+    <sys:Double x:Key="FontSizeFootnote">10</sys:Double>
+
+    <!-- Radien (macOS 26) -->
+    <sys:Double x:Key="RadiusWindowValue">26</sys:Double>
+    <CornerRadius x:Key="RadiusWindow">26</CornerRadius>
+    <CornerRadius x:Key="RadiusPanel">18</CornerRadius>
+    <CornerRadius x:Key="RadiusTile">22</CornerRadius>
+    <CornerRadius x:Key="RadiusMenu">12</CornerRadius>
+    <CornerRadius x:Key="RadiusMenuItem">7</CornerRadius>
+    <CornerRadius x:Key="RadiusControl">7</CornerRadius>
+    <CornerRadius x:Key="RadiusGroup">12</CornerRadius>
+    <CornerRadius x:Key="RadiusAppIcon">12</CornerRadius>
+
+    <!-- Bewegung -->
+    <Duration x:Key="MotionFast">0:0:0.12</Duration>
+    <Duration x:Key="MotionNormal">0:0:0.2</Duration>
+    <Duration x:Key="MotionSlow">0:0:0.32</Duration>
+    <CubicEase x:Key="EaseOut" EasingMode="EaseOut"/>
+    <QuinticEase x:Key="EaseOutStrong" EasingMode="EaseOut"/>
+
+    <!-- Fensterknöpfe -->
+    <SolidColorBrush x:Key="TrafficCloseBrush" Color="#FFFF5F57"/>
+    <SolidColorBrush x:Key="TrafficMinimizeBrush" Color="#FFFEBC2E"/>
+    <SolidColorBrush x:Key="TrafficZoomBrush" Color="#FF28C840"/>
+    <SolidColorBrush x:Key="TrafficGlyphBrush" Color="#99000000"/>
+
+    <!-- Systemfarben, die in beiden Modi gleich sind -->
+    <SolidColorBrush x:Key="WhiteBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="CalendarRedBrush" Color="#FFFF3B30"/>
+</ResourceDictionary>

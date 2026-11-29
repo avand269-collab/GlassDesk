@@ -1,0 +1,128 @@
+<Window x:Class="GlassDesk.App.Shell.SpotlightWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:GlassDesk.App.Shell"
+        Title="Spotlight" Width="880" Height="640" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" WindowStartupLocation="Manual" UseLayoutRounding="True"
+        FontFamily="{StaticResource SystemFont}" FontSize="13" Foreground="{DynamicResource LabelPrimaryBrush}"
+        TextOptions.TextFormattingMode="Ideal">
+    <Window.Resources>
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource GlassTintBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassHighlightBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Tag" Value="tile"/>
+        </Style>
+        <Style x:Key="FilterButton" TargetType="ToggleButton">
+            <Setter Property="Width" Value="52"/>
+            <Setter Property="Height" Value="52"/>
+            <Setter Property="Margin" Value="10,0,0,0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bd" Style="{StaticResource Tile}" CornerRadius="26">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource LabelTertiaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate DataType="{x:Type local:SpotlightHeader}">
+            <TextBlock Text="{Binding Text}" Style="{StaticResource SectionHeaderText}" Margin="12,8,0,2"/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type local:SpotlightRow}">
+            <DockPanel Height="40">
+                <Grid DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource SymbolFont}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Grid>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Hint}" Opacity="0.55" FontSize="11" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Result.Title}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Result.Subtitle}" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+
+        <Style x:Key="ResultItem" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource LabelPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="10" Padding="10,0" Margin="6,1" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel x:Name="Root" Margin="10">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Border x:Name="SearchPill" Style="{StaticResource Tile}" Background="{DynamicResource GlassStrongTintBrush}" CornerRadius="26" Height="52" Width="52" ClipToBounds="True">
+                <DockPanel Margin="18,0,16,0">
+                    <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="{StaticResource SymbolFont}" FontSize="19" VerticalAlignment="Center" Opacity="0.9" Margin="-1.5,0,12,0"/>
+                    <Grid x:Name="QueryArea" VerticalAlignment="Center" Opacity="0">
+                        <TextBlock x:Name="Placeholder" Text="Spotlight-Suche" FontSize="21" Opacity="0.5" IsHitTestVisible="False"/>
+                        <TextBox x:Name="Query" FontSize="21" Background="Transparent" BorderThickness="0" Padding="0"
+                                 Foreground="{DynamicResource LabelPrimaryBrush}" CaretBrush="{DynamicResource LabelPrimaryBrush}"
+                                 TextChanged="Query_TextChanged" PreviewKeyDown="Query_PreviewKeyDown">
+                            <TextBox.Template>
+                                <ControlTemplate TargetType="TextBox">
+                                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                                </ControlTemplate>
+                            </TextBox.Template>
+                        </TextBox>
+                    </Grid>
+                </DockPanel>
+            </Border>
+            <StackPanel x:Name="Filters" Orientation="Horizontal">
+                <ToggleButton x:Name="FilterApps" Style="{StaticResource FilterButton}" ToolTip="Programme" Click="Filter_Click" Tag="App">
+                    <TextBlock Text="&#xE71D;" FontFamily="{StaticResource SymbolFont}" FontSize="17"/>
+                </ToggleButton>
+                <ToggleButton x:Name="FilterFiles" Style="{StaticResource FilterButton}" ToolTip="Dateien" Click="Filter_Click" Tag="File">
+                    <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource SymbolFont}" FontSize="17"/>
+                </ToggleButton>
+                <ToggleButton x:Name="FilterActions" Style="{StaticResource FilterButton}" ToolTip="Aktionen &amp; Einstellungen" Click="Filter_Click" Tag="Action">
+                    <TextBlock Text="&#xE945;" FontFamily="{StaticResource SymbolFont}" FontSize="17"/>
+                </ToggleButton>
+                <ToggleButton x:Name="FilterClipboard" Style="{StaticResource FilterButton}" ToolTip="Zwischenablage" Click="Filter_Click" Tag="Clipboard">
+                    <TextBlock Text="&#xE77F;" FontFamily="{StaticResource SymbolFont}" FontSize="17"/>
+                </ToggleButton>
+            </StackPanel>
+        </StackPanel>
+
+        <Border x:Name="ResultsPanel" Style="{StaticResource Tile}" Background="{DynamicResource GlassStrongTintBrush}" CornerRadius="22" Margin="0,10,0,0" Padding="0,8" Visibility="Collapsed" Width="808" HorizontalAlignment="Center">
+            <Grid>
+                <ListBox x:Name="Results" MaxHeight="470" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource ResultItem}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="Results_DoubleClick" MouseLeftButtonUp="Results_Click">
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="ListBox">
+                            <ScrollViewer Focusable="False"><ItemsPresenter/></ScrollViewer>
+                        </ControlTemplate>
+                    </ListBox.Template>
+                </ListBox>
+                <TextBlock x:Name="EmptyText" Text="Keine Treffer" Opacity="0.55" Margin="18,10" Visibility="Collapsed"/>
+            </Grid>
+        </Border>
+    </StackPanel>
+</Window>

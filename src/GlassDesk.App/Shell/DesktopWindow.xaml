@@ -1,0 +1,84 @@
+<local:ShellWindow x:Class="GlassDesk.App.Shell.DesktopWindow"
+                   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                   xmlns:local="clr-namespace:GlassDesk.App.Shell"
+                   xmlns:f="clr-namespace:GlassDesk.App.Finder"
+                   Title="GlassDesk Desktop" Background="Black" AllowDrop="True"
+                   FontFamily="{StaticResource SystemFont}" FontSize="12"
+                   TextOptions.TextFormattingMode="Ideal" Foreground="White">
+    <local:ShellWindow.Resources>
+        <DropShadowEffect x:Key="LabelShadow" BlurRadius="4" ShadowDepth="1" Direction="270" Opacity="0.65" RenderingBias="Performance"/>
+    </local:ShellWindow.Resources>
+
+    <Grid x:Name="Root" Background="Transparent" MouseLeftButtonDown="Background_MouseDown" MouseRightButtonUp="Background_RightUp">
+        <Image x:Name="Wallpaper" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+
+        <!-- Spotlight: nur die Lupe, sie klappt beim Klick auf -->
+        <StackPanel x:Name="SearchBarHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+
+        <ItemsControl x:Name="Icons" HorizontalAlignment="Right" Margin="0,0,14,0" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Vertical" FlowDirection="RightToLeft" ItemWidth="{DynamicResource DeskCellW}" ItemHeight="{DynamicResource DeskCellH}"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemContainerStyle>
+                <Style TargetType="ContentPresenter">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter Property="Panel.ZIndex" Value="5"/>
+                        </DataTrigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Panel.ZIndex" Value="10"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border x:Name="Cell" Width="{DynamicResource DeskCellW}" Height="{DynamicResource DeskCellH}" Background="Transparent" FlowDirection="LeftToRight"
+                            PreviewMouseLeftButtonDown="Item_MouseDown" PreviewMouseMove="Item_MouseMove" MouseRightButtonUp="Item_RightUp">
+                        <!-- Canvas: lange Namen dürfen beim Überfahren aus der Zelle herausragen -->
+                        <Canvas>
+                            <StackPanel Width="{DynamicResource DeskCellW}" Orientation="{DynamicResource DeskOrient}">
+                                <Border x:Name="IconBg" CornerRadius="7" Padding="3" Margin="0,3,0,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Image Source="{Binding Icon}" Width="{DynamicResource DeskIcon}" Height="{DynamicResource DeskIcon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                                <Border x:Name="LabelBg" CornerRadius="4" Padding="4,1" Margin="{DynamicResource DeskLabelMargin}" HorizontalAlignment="{DynamicResource DeskLabelAlign}" VerticalAlignment="Center">
+                                    <Grid>
+                                        <TextBlock x:Name="Label" Text="{Binding Name}" TextAlignment="{DynamicResource DeskTextAlign}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                   FontSize="{DynamicResource DeskText}" MaxWidth="{DynamicResource DeskLabelW}" MaxHeight="{DynamicResource DeskLabelH}"
+                                                   FontWeight="Medium" Effect="{StaticResource LabelShadow}"/>
+                                        <f:InlineRename x:Name="Edit" Width="{DynamicResource DeskLabelW}" FontSize="{DynamicResource DeskText}" Visibility="Collapsed"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Canvas>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <Trigger SourceName="Cell" Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Label" Property="MaxHeight" Value="400"/>
+                            <Setter TargetName="Label" Property="TextTrimming" Value="None"/>
+                            <Setter TargetName="LabelBg" Property="Background" Value="#66000000"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="IconBg" Property="Background" Value="#40000000"/>
+                            <Setter TargetName="LabelBg" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Label" Property="Effect" Value="{x:Null}"/>
+                            <Setter TargetName="Label" Property="MaxHeight" Value="400"/>
+                            <Setter TargetName="Label" Property="TextTrimming" Value="None"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                            <Setter TargetName="Label" Property="Visibility" Value="Hidden"/>
+                            <Setter TargetName="Edit" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="LabelBg" Property="Background" Value="Transparent"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Über den Symbolen, damit sich Widgets frei verschieben lassen -->
+        <Canvas x:Name="WidgetHost" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+    </Grid>
+</local:ShellWindow>

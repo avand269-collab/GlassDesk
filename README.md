@@ -1,0 +1,152 @@
+# GlassDesk (Beta)
+
+**Windows 11 im Mac-Look.** GlassDesk legt eine Menüleiste, ein Dock, einen eigenen Dateimanager, eine Suche, ein Kontrollzentrum, Widgets und eine kleine Insel oben am Bildschirm über dein Windows – alles im Glas-Stil von macOS.
+
+> **English version below.**
+
+---
+
+## Bevor du anfängst
+
+**Das hier ist eine Beta.** GlassDesk läuft bei mir jeden Tag, aber es ist kein fertiges Produkt. Rechne mit Fehlern, kleinen Grafikproblemen und Sachen, die sich noch ändern.
+
+**Gebaut mit KI.** Ich habe GlassDesk zusammen mit einer KI (Claude von Anthropic) entwickelt: Ich habe beschrieben, getestet und entschieden, der Großteil des Codes wurde von der KI geschrieben. Der Code ist offen, damit jeder reinschauen kann, was das Programm macht.
+
+**Kein Apple-Produkt.** GlassDesk hat nichts mit Apple zu tun. Mehr dazu unter [Rechtliches](RECHTLICHES.md).
+
+## Der Notschalter – Windows kommt immer zurück
+
+Das war mir am wichtigsten: Du sollst nie mit einem kaputten Windows dastehen.
+
+- Bevor GlassDesk irgendetwas umstellt (Taskleiste, Mauszeiger, Farben), merkt es sich, wie dein Windows vorher eingestellt war.
+- **Beim Beenden wird alles wieder genau so zurückgestellt.** Auch nach einem Absturz.
+- **Not-Aus:** `Strg + Alt + Shift + Q` beendet GlassDesk sofort und stellt Windows wieder her.
+- Falls gar nichts mehr geht: Im Startmenü gibt es **„GlassDesk Wiederherstellung“**. Das ist ein eigenes kleines Programm, das ohne GlassDesk läuft und alles zurücksetzt.
+- **Abgesicherter Start:** Shift gedrückt halten, während GlassDesk startet. Dann lädt nur das Symbol im Infobereich, ohne Oberfläche.
+- Beim Deinstallieren wird Windows ebenfalls erst zurückgestellt.
+
+Außerdem wichtig:
+- Die Windows-Oberfläche (explorer.exe) wird **nicht ersetzt**, sie läuft ganz normal weiter.
+- GlassDesk klinkt sich **nicht in andere Programme ein**, nutzt **keine Tastatur-Mitschnitte** und **keine Treiber**. Deshalb sollte es auch keinen Ärger mit Anti-Cheat in Spielen geben.
+- Es braucht **keine Administratorrechte**.
+
+## Was drin ist
+
+- **Menüleiste** auf jedem Monitor: aktives Programm, Uhr, Kontrollzentrum, Mitteilungen
+- **Dock** mit angehefteten und laufenden Programmen, Papierkorb und Ordnern
+- **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor
+- **Suche** (Alt + Leertaste) für Programme, Dateien, Rechnen und Einstellungen
+- **Insel** oben in der Mitte: Musik mit Cover, Lautstärke, Timer, Kalender-Erinnerungen
+- **Mac-Fensterknöpfe** (rot, gelb, grün) an Programmen mit normaler Windows-Titelleiste
+- **Fenster rutschen nicht hinter die Menüleiste**
+- **Einstellungen im Mac-Stil**, inklusive WLAN, Bluetooth, Helligkeit, Ton und einer Seite für Datenschutz
+- **Kalender**, **Widgets** auf dem Schreibtisch
+
+### Tastenkürzel
+
+| Kürzel | Was passiert |
+|---|---|
+| `Alt + Leertaste` | Suche öffnen |
+| `Win + Alt + Leertaste` | Dock und Menüleiste einblenden, auch im Vollbild |
+| `Strg + Esc` | Dock und Menüleiste einblenden (statt Startmenü) |
+| `Strg + Alt + Shift + Q` | **Not-Aus** |
+
+`Win + Leertaste` allein geht leider nicht, das ist bei Windows fest für die Tastatursprache reserviert.
+
+## Installieren
+
+1. **[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)** (x64) von Microsoft installieren, falls noch nicht vorhanden. Kostenlos.
+2. `GlassDesk-Setup-…-beta.exe` unter [Releases](../../releases) herunterladen und starten.
+3. Sprache für das Setup wählen (Deutsch oder English).
+
+Windows zeigt bei neuen Programmen ohne Signatur oft eine SmartScreen-Warnung. Das liegt daran, dass ich kein (teures) Zertifikat habe. Über „Weitere Informationen → Trotzdem ausführen“ geht es weiter.
+
+**Deinstallieren:** Windows-Einstellungen → Apps → GlassDesk.
+
+Hinweis: Die Oberfläche von GlassDesk selbst ist im Moment nur auf Deutsch.
+
+## Was (noch) nicht geht
+
+Manche Wünsche lassen sich nicht sauber umsetzen, ohne sich in fremde Programme oder in Windows-Systemdateien einzuklinken. Und genau das will ich nicht.
+
+- Die **Speichern-Fenster anderer Programme** bleiben die normalen Windows-Fenster.
+- **Mitteilungen anderer Apps** darf GlassDesk nicht lesen, das erlaubt Windows nur Apps aus dem Microsoft Store.
+- Die **Windows-Einstellungs-App** selbst lässt sich nicht umgestalten. Die wichtigsten Schalter gibt es dafür direkt in den GlassDesk-Einstellungen.
+- Programme mit eigener Titelleiste (Chrome, Office, VS Code …) bekommen keine Mac-Knöpfe, damit nichts verdeckt wird.
+
+## Eigene Icons
+
+Apple-Icons und das Apple-Logo sind **nicht** dabei und dürfen auch nicht mitgeliefert werden. Ohne eigene Icons nimmt GlassDesk die normalen Windows-Symbole.
+Wer die Mac-Icons möchte, legt sie sich selbst auf den PC. Wie das geht und wie die Dateien heißen müssen: **[Icon-Paket/README.md](Icon-Paket/README.md)**.
+
+## Datenschutz
+
+GlassDesk sendet keine Daten an mich oder irgendwen sonst, es gibt keine Statistiken und kein Konto. Einstellungen und Kalender liegen nur auf deinem PC (`%AppData%\GlassDesk`).
+Einzige Ausnahme: Wenn du im Wetter-Widget eine Stadt einträgst, fragt GlassDesk das Wetter bei [Open-Meteo](https://open-meteo.com) ab. Dabei werden der Stadtname und, wie bei jeder Internetverbindung, deine IP-Adresse übertragen.
+
+## Selbst bauen
+
+Du brauchst das .NET 10 SDK.
+
+```powershell
+dotnet build GlassDesk.sln -c Release
+dotnet run --project tests/GlassDesk.Tests -c Release
+.\installer\build-installer.ps1
+```
+
+Das Setup landet in `artifacts\installer`.
+
+## Fehler gefunden?
+
+Gerne als [Issue](../../issues) melden – am besten mit einer kurzen Beschreibung, was du gemacht hast. Die Protokolldatei liegt unter `%LocalAppData%\GlassDesk\logs`. Schau sie dir vor dem Hochladen kurz an, sie kann Fenstertitel enthalten.
+
+## Lizenz und Haftung
+
+© 2026 Avand. GlassDesk steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+Kurz gesagt:
+- ✅ **Erlaubt:** GlassDesk kostenlos benutzen, den Code ändern, eigene Versionen bauen und weitergeben – solange es nicht kommerziell ist.
+- ❌ **Nicht erlaubt:** GlassDesk oder darauf aufbauende Software verkaufen, in ein kostenpflichtiges Produkt einbauen oder anders damit Geld verdienen.
+- 📝 **Pflicht:** Wer GlassDesk oder Teile davon weitergibt, muss den Copyright-Hinweis und die Lizenz mitgeben. Niemand darf es als seine eigene Software ausgeben.
+
+Wenn du GlassDesk kommerziell nutzen möchtest, frag einfach über ein [Issue](../../issues) nach.
+
+GlassDesk ist ein kostenloses Hobbyprojekt. Die Nutzung erfolgt auf eigene Verantwortung, eine Garantie gibt es nicht. Die gesetzliche Haftung für Vorsatz und grobe Fahrlässigkeit bleibt davon unberührt.
+
+---
+
+# English
+
+**Windows 11 with a Mac look.** GlassDesk puts a menu bar, a dock, its own file manager, search, a control center, widgets and a small island at the top of the screen on top of your Windows desktop.
+
+**This is a beta.** I use it every day, but it is not a finished product. Expect bugs.
+
+**Built with AI.** I developed GlassDesk together with an AI (Claude by Anthropic). I described, tested and decided; most of the code was written by the AI. The code is open so anyone can check what it does.
+
+**Not affiliated with Apple** in any way. See [RECHTLICHES.md](RECHTLICHES.md) (German, with an English summary).
+
+### The emergency switch
+
+- Before GlassDesk changes anything (taskbar, cursor, colors), it saves how your Windows was set up.
+- **When it exits, everything is set back exactly as it was**, even after a crash.
+- **Emergency exit:** `Ctrl + Alt + Shift + Q`.
+- If nothing works anymore: start **"GlassDesk Recovery"** from the Start menu. It runs without GlassDesk and resets everything.
+- Hold **Shift** while GlassDesk starts for a safe start without the interface.
+
+GlassDesk does not replace the Windows shell, does not inject code into other programs, uses no keyboard hooks and no drivers, and needs no admin rights.
+
+### Install
+
+Install the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64), then run `GlassDesk-Setup-…-beta.exe` from [Releases](../../releases). The setup is available in English and German. **The GlassDesk interface itself is currently German only.**
+
+### Icons
+
+No Apple icons or logos are included, and they must not be redistributed. You can add your own icons locally, see [Icon-Paket/README.md](Icon-Paket/README.md).
+
+### Privacy
+
+GlassDesk sends no data to me or anyone else. The only network request is the optional weather widget, which asks [Open-Meteo](https://open-meteo.com) for the city you enter.
+
+### License
+
+© 2026 Avand. Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): you may use, change and share GlassDesk for free for noncommercial purposes. **Selling it, or software based on it, or any other commercial use is not allowed** without written permission. Keep the copyright notice and the license with every copy. Free hobby project, use at your own risk.
