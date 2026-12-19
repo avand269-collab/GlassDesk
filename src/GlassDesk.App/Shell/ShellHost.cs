@@ -39,7 +39,6 @@ public sealed class ShellHost : IDisposable
     private readonly ShakeCursor _shake = new();
     private readonly DispatcherTimer _rebuildDebounce = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private readonly DispatcherTimer _visibilityTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    private ForeignWindowButtons? _buttons;
     private int _bottomEdgeTicks;
     private readonly DispatcherTimer _assetsDebounce = new() { Interval = TimeSpan.FromMilliseconds(1500) };
     private FileSystemWatcher? _assetsWatcher;
@@ -61,7 +60,7 @@ public sealed class ShellHost : IDisposable
         Tracker.WindowShown += Taskbar.OnWindowShown;
         Tracker.WindowShown += Explorer.OnWindowShown;
         Tracker.WindowShown += h => Application.Current.Dispatcher.BeginInvoke(() => KeepBelowMenuBar(h), DispatcherPriority.Background);
-        Tracker.WindowMoved += h => { try { KeepBelowMenuBar(h); if (_buttons?.IsVisible == true) _buttons.Follow(h); } catch (Exception ex) { Log.Error("Fenstergrenze", ex); } };
+        Tracker.WindowMoved += h => { try { KeepBelowMenuBar(h); } catch (Exception ex) { Log.Error("Fenstergrenze", ex); } };
         _rebuildDebounce.Tick += (_, _) => { _rebuildDebounce.Stop(); Rebuild(); };
         _visibilityTimer.Tick += (_, _) => UpdateVisibility();
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -99,6 +98,9 @@ public sealed class ShellHost : IDisposable
         Build();
         if (Tracker.LastExternalForeground != 0) OnForegroundChanged(Tracker.LastExternalForeground, false);
         _visibilityTimer.Start();
+        MemoryService.Start();
+        AirPodsService.CaseOpened += AirPodsWindow.ShowFor;
+        AirPodsService.Start();
         _shake.Update();
         _reminders = new CalendarReminders();
         Log.Info($"Oberfläche gestartet auf {_desktops.Count} Monitor(en).");
@@ -234,12 +236,6 @@ public sealed class ShellHost : IDisposable
     {
         if (_disposed) return;
         Taskbar.Enforce();
-        try
-        {
-            if (App.Settings.Features.MacButtonsOnApps && !_startWasOpen) (_buttons ??= new ForeignWindowButtons()).Check(Win.GetForegroundWindow());
-            else _buttons?.Detach();
-        }
-        catch (Exception ex) { Log.Error("Mac-Knöpfe", ex); }
         var fg = Win.GetForegroundWindow();
         bool own = fg != 0 && Win.GetProcessId(fg) == (uint)Environment.ProcessId;
         bool start = IsStartSurface(fg);
@@ -275,7 +271,8 @@ public sealed class ShellHost : IDisposable
         bool slept = false;
         foreach (var d in _desktops)
         {
-            bool sleep = App.Settings.Features.SleepInFullscreen && Full(d.Monitor);
+            bool covered = MemoryService.Saving && !own && !start && fgMonitor == d.Monitor.Handle && Win.IsZoomed(fg);
+            bool sleep = (App.Settings.Features.SleepInFullscreen && Full(d.Monitor)) || covered;
             slept |= sleep;
             d.SetAsleep(sleep);
         }
@@ -313,15 +310,9 @@ public sealed class ShellHost : IDisposable
         UpdateVisibility();
         try
         {
-            if (App.Settings.Features.MacButtonsOnApps && !own && !startOpen)
-            {
-                _buttons ??= new ForeignWindowButtons();
-                _buttons.Follow(hwnd);
-            }
-            else _buttons?.Detach();
             if (!own) KeepBelowMenuBar(hwnd);
         }
-        catch (Exception ex) { Log.Error("Mac-Knöpfe/Fenstergrenze", ex); }
+        catch (Exception ex) { Log.Error("Fenstergrenze", ex); }
         foreach (var b in _menuBars) b.RaiseTopmost();
         _island?.RaiseTopmost();
         _dock?.RaiseTopmost();
@@ -353,11 +344,14 @@ public sealed class ShellHost : IDisposable
         _disposed = true;
         _assetsWatcher?.Dispose();
         _assetsDebounce.Stop();
+        MemoryService.Stop();
+        AudioShare.Stop();
+        AirPodsService.CaseOpened -= AirPodsWindow.ShowFor;
+        AirPodsService.Stop();
         _visibilityTimer.Stop();
         _rebuildDebounce.Stop();
         _shake.Dispose();
         _reminders?.Dispose();
-        try { _buttons?.Close(); } catch (Exception) { }
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         WallpaperService.Changed -= RefreshWallpapers;
         ThemeManager.Changed -= OnThemeChanged;

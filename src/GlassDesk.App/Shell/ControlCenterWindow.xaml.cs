@@ -199,13 +199,13 @@ public partial class ControlCenterWindow : Window
         {
             WifiToggle.IsChecked = _wifi.State == RadioState.On;
             var (ssid, isWlan, connected) = NetworkService.Current();
-            WifiSub.Text = _wifi.State != RadioState.On ? "Aus" : isWlan && connected ? ssid : "Nicht verbunden";
+            WifiSub.Text = Loc.T(_wifi.State != RadioState.On ? "Aus" : isWlan && connected ? ssid : "Nicht verbunden");
         }
         if (_bt is null) { BtToggle.IsEnabled = false; BtSub.Text = error ?? "Kein Bluetooth"; }
         else
         {
             BtToggle.IsChecked = _bt.State == RadioState.On;
-            BtSub.Text = _bt.State == RadioState.On ? "Ein" : "Aus";
+            BtSub.Text = Loc.T(_bt.State == RadioState.On ? "Ein" : "Aus");
         }
     }
 
@@ -213,14 +213,14 @@ public partial class ControlCenterWindow : Window
     {
         var (name, isWlan, connected) = NetworkService.Current();
         NetToggle.IsChecked = connected;
-        NetSub.Text = !connected ? "Keine Internetverbindung" : isWlan ? $"WLAN · {name}" : "Ethernet · Verbunden";
+        NetSub.Text = Loc.T(!connected ? "Keine Internetverbindung" : isWlan ? $"WLAN · {name}" : "Ethernet · Verbunden");
     }
 
     private async void Wifi_Click(object sender, RoutedEventArgs e)
     {
         if (_wifi is null || _loading) return;
         bool want = WifiToggle.IsChecked == true;
-        WifiSub.Text = want ? "Wird eingeschaltet …" : "Wird ausgeschaltet …";
+        WifiSub.Text = Loc.T(want ? "Wird eingeschaltet …" : "Wird ausgeschaltet …");
         bool ok = await RadioService.SetAsync(_wifi, want);
         UpdateRadios(ok ? null : "Windows hat die Änderung abgelehnt");
         if (!ok) WifiSub.Text = "Änderung abgelehnt";
@@ -230,7 +230,7 @@ public partial class ControlCenterWindow : Window
     {
         if (_bt is null || _loading) return;
         bool want = BtToggle.IsChecked == true;
-        BtSub.Text = want ? "Wird eingeschaltet …" : "Wird ausgeschaltet …";
+        BtSub.Text = Loc.T(want ? "Wird eingeschaltet …" : "Wird ausgeschaltet …");
         bool ok = await RadioService.SetAsync(_bt, want);
         UpdateRadios(null);
         if (!ok) BtSub.Text = "Änderung abgelehnt";
@@ -246,16 +246,16 @@ public partial class ControlCenterWindow : Window
     {
         if (info is null || string.IsNullOrWhiteSpace(info.Title))
         {
-            MediaTitle.Text = "Nichts wird abgespielt";
+            MediaTitle.Text = Loc.T("Nichts wird abgespielt");
             MediaArtist.Text = string.Empty;
             Artwork.Source = null;
-            PlayGlyph.Text = "";
+            PlayGlyph.Text = Loc.T("");
             return;
         }
         MediaTitle.Text = info.Title;
         MediaArtist.Text = string.IsNullOrWhiteSpace(info.Artist) ? info.App : info.Artist;
         Artwork.Source = info.Artwork;
-        PlayGlyph.Text = info.IsPlaying ? "" : "";
+        PlayGlyph.Text = Loc.T(info.IsPlaying ? "" : "");
     }
 
     private async void PlayPause_Click(object sender, RoutedEventArgs e) => await _media.PlayPauseAsync();
@@ -317,7 +317,7 @@ public partial class ControlCenterWindow : Window
             var id = plan.Id;
             mi.Click += (_, _) =>
             {
-                if (!PowerPlans.Activate(id)) MessageBox.Show("Windows hat das Energieprofil nicht gewechselt.", "Energie");
+                if (!PowerPlans.Activate(id)) Windows.MacAlert.Show(null, "Energie", "Windows hat das Energieprofil nicht gewechselt.", Windows.AlertKind.Warning);
                 LoadPower();
             };
             menu.Items.Add(mi);
@@ -344,7 +344,7 @@ public partial class ControlCenterWindow : Window
         else
         {
             BrightnessSlider.IsEnabled = false;
-            BrightnessSub.Text = "Dieser Monitor erlaubt keine Helligkeitssteuerung (DDC/CI im Monitormenü aktivieren).";
+            BrightnessSub.Text = Loc.T("Dieser Monitor erlaubt keine Helligkeitssteuerung (DDC/CI im Monitormenü aktivieren).");
         }
     }
 
@@ -362,7 +362,7 @@ public partial class ControlCenterWindow : Window
         if (!ok)
         {
             BrightnessSub.Visibility = Visibility.Visible;
-            BrightnessSub.Text = "Der Monitor hat die Helligkeit nicht übernommen.";
+            BrightnessSub.Text = Loc.T("Der Monitor hat die Helligkeit nicht übernommen.");
         }
     }
 
@@ -377,12 +377,12 @@ public partial class ControlCenterWindow : Window
         if (v is null)
         {
             VolumeSlider.IsEnabled = false;
-            VolumeSub.Text = "Kein Ausgabegerät gefunden";
+            VolumeSub.Text = Loc.T("Kein Ausgabegerät gefunden");
         }
         else
         {
             VolumeSlider.Value = v.Value.level;
-            VolumeGlyph.Text = v.Value.muted ? "" : "";
+            VolumeGlyph.Text = Loc.T(v.Value.muted ? "" : "");
             VolumeSub.Text = v.Value.device;
         }
         _volumeLoading = false;

@@ -39,7 +39,7 @@ public static class ShellActions
         catch (Exception ex)
         {
             Log.Error($"Start fehlgeschlagen: {target}", ex);
-            MessageBox.Show($"„{Path.GetFileName(target)}“ konnte nicht geöffnet werden.\n\n{ex.Message}", "GlassDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Windows.MacAlert.Show(null, $"„{Path.GetFileName(target)}“ konnte nicht geöffnet werden", ex.Message, Windows.AlertKind.Warning);
             return false;
         }
     }
@@ -70,8 +70,30 @@ public static class ShellActions
     /// <summary>Der Papierkorb bleibt im Explorer. GlassDesk weiß vorher Bescheid und versteckt das Fenster nicht erst kurz.</summary>
     public static void OpenRecycleBin()
     {
+        // Schon offen (auch minimiert oder hinter anderen Fenstern)? Dann dieses Fenster nach vorne holen.
+        if (Shell.ExplorerBridge.FindFolderWindow(RecycleBinId) is { } open) { BringToFront(open); return; }
         Shell.ShellHost.Current?.Explorer.ExpectSpecialFolder();
+        AllowSetForegroundWindow(-1); // Explorer darf sein Fenster nach vorne bringen
         Launch("explorer.exe", "shell:RecycleBinFolder");
+        // Sicherheitsnetz: Fenster suchen, bis es da ist, und sichtbar nach vorne holen
+        int tries = 0;
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        timer.Tick += (_, _) =>
+        {
+            if (Shell.ExplorerBridge.FindFolderWindow(RecycleBinId) is { } hwnd) { timer.Stop(); BringToFront(hwnd); return; }
+            if (++tries >= 32) { timer.Stop(); Log.Warn("Papierkorb-Fenster ist nicht erschienen."); }
+        };
+        timer.Start();
+    }
+
+    private const string RecycleBinId = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+    private static void BringToFront(nint hwnd)
+    {
+        if (Win.IsIconic(hwnd)) Native.ShowWindow(hwnd, 9 /* SW_RESTORE */);
+        else Native.ShowWindow(hwnd, Win.SW_SHOW);
+        Win.Activate(hwnd);
     }
 
     /// <summary>Win-Taste drücken (öffnet das Windows-Startmenü).</summary>
@@ -80,7 +102,7 @@ public static class ShellActions
     public static void Sleep()
     {
         if (!System.Windows.Forms.Application.SetSuspendState(System.Windows.Forms.PowerState.Suspend, false, false))
-            MessageBox.Show("Windows hat den Ruhezustand abgelehnt.", "GlassDesk", MessageBoxButton.OK, MessageBoxImage.Information);
+            Windows.MacAlert.Show(null, "Ruhezustand nicht möglich", "Windows hat den Ruhezustand abgelehnt.");
     }
 
     public static void Lock() => Win.LockWorkStation();
@@ -88,15 +110,15 @@ public static class ShellActions
     /// <summary>Neustart/Ausschalten/Abmelden – immer erst nachfragen.</summary>
     public static void Power(string kind)
     {
-        var (question, args) = kind switch
+        var (question, button, args) = kind switch
         {
-            "restart" => ("Möchtest du den Computer jetzt neu starten?\nNicht gespeicherte Arbeit in offenen Programmen kann verloren gehen.", "/r /t 0"),
-            "shutdown" => ("Möchtest du den Computer jetzt ausschalten?\nNicht gespeicherte Arbeit in offenen Programmen kann verloren gehen.", "/s /t 0"),
-            "logoff" => ("Möchtest du dich jetzt abmelden?\nNicht gespeicherte Arbeit in offenen Programmen kann verloren gehen.", "/l"),
-            _ => (null, null),
+            "restart" => ("Möchtest du den Computer jetzt neu starten?", "Neustart", "/r /t 0"),
+            "shutdown" => ("Möchtest du den Computer jetzt ausschalten?", "Ausschalten", "/s /t 0"),
+            "logoff" => ("Möchtest du dich jetzt abmelden?", "Abmelden", "/l"),
+            _ => (null, null, null),
         };
         if (question is null) return;
-        if (MessageBox.Show(question, "GlassDesk", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!Windows.MacAlert.Ask(null, question, "Nicht gespeicherte Arbeit in offenen Programmen kann verloren gehen.", button!, kind: Windows.AlertKind.Question)) return;
         Log.Info($"Energieaktion: {kind}");
         ((App)Application.Current).PrepareForSystemExit();
         Process.Start(new ProcessStartInfo("shutdown.exe", args!) { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
@@ -125,7 +147,7 @@ public static class ShellActions
         catch (Exception ex)
         {
             Log.Error("Ordner konnte nicht erstellt werden", ex);
-            MessageBox.Show($"Der Ordner konnte nicht erstellt werden.\n\n{ex.Message}", "GlassDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Windows.MacAlert.Show(null, "Ordner nicht erstellt", ex.Message, Windows.AlertKind.Warning);
             return null;
         }
     }

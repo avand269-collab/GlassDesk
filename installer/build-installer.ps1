@@ -16,7 +16,7 @@ Get-ChildItem $publish -Filter *.pdb | Remove-Item -Force
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $publish 'LICENSE.txt') -Force
 Compress-Archive -Path "$publish\*" -DestinationPath "$work\app.zip" -CompressionLevel Optimal
 
-dotnet publish installer\GlassDesk.Setup -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o $out -nologo -v q
+dotnet publish installer\GlassDesk.Setup -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=none -o $out -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'Setup konnte nicht gebaut werden.' }
 Get-ChildItem $out -Exclude 'GlassDesk-Setup.exe' | Remove-Item -Force
 $target = Join-Path $out 'GlassDesk-Setup.exe'

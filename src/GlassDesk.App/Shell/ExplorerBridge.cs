@@ -85,6 +85,31 @@ public sealed class ExplorerBridge
 
     private static void Release(object? o) { if (o is not null && Marshal.IsComObject(o)) Marshal.ReleaseComObject(o); }
 
+    /// <summary>Offenes Explorer-Fenster, das gerade einen bestimmten Ort zeigt (z. B. den Papierkorb).</summary>
+    public static nint? FindFolderWindow(string location)
+    {
+        try
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+            try
+            {
+                foreach (dynamic w in shell.Windows())
+                {
+                    try
+                    {
+                        string? path = w.Document?.Folder?.Self?.Path;
+                        if (string.Equals(path, location, StringComparison.OrdinalIgnoreCase)) return (nint)(long)w.HWND;
+                    }
+                    catch (Exception) { }
+                    finally { Release(w); }
+                }
+            }
+            finally { Marshal.ReleaseComObject(shell); }
+        }
+        catch (Exception ex) { Log.Warn("Explorer-Fenster nicht lesbar", ex); }
+        return null;
+    }
+
     private static (object? window, string? location) Locate(nint hwnd)
     {
         try

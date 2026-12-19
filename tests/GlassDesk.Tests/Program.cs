@@ -53,6 +53,27 @@ public static class Program
             finally { Directory.Delete(dir, true); }
         });
 
+        Group("AirPods-Signal lesen", () =>
+        {
+            // Typ 0x07, Länge 0x19, AirPods Pro 2 (0x1420), Zustand mit Bit 5, Akku L=8 R=6, rechts lädt, Case 10
+            var d = new byte[] { 0x07, 0x19, 0x01, 0x14, 0x20, 0x20, 0x68, 0x2A, 0x01, 0x00, 0x00 };
+            var s = AirPodsService.Parse(d, -40);
+            True(s is not null, "Paket erkannt");
+            Eq(s?.Model ?? "", "AirPods Pro (2. Generation)");
+            Eq(s?.Left.Percent ?? -1, 80);
+            Eq(s?.Right.Percent ?? -1, 60);
+            Eq(s?.Case.Percent ?? -1, 100);
+            True(s?.Right.Charging == true && s?.Left.Charging == false, "Ladeanzeige rechts");
+            d[6] = 0x6F; // linker Stöpsel unbekannt
+            Eq(AirPodsService.Parse(d, -40)?.Left.Percent is null, true);
+            True(AirPodsService.Parse(new byte[] { 0x10, 0x05, 0, 0, 0, 0, 0, 0, 0 }, -40) is null, "Andere Apple-Pakete werden ignoriert");
+        });
+
+        Group("Übersetzung", () =>
+        {
+            Eq(Loc.T("Papierkorb"), "Papierkorb"); // Deutsch ist der Standard, solange nicht umgestellt
+        });
+
         Group("Größenangaben wie auf dem Mac (1 kB = 1000 Byte)", () =>
         {
             Eq(FileItem.FormatSize(999), "999 Byte");

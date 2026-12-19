@@ -69,7 +69,7 @@ public sealed class SettingsWindow : GlassWindow
 
     public SettingsWindow(string? page = null)
     {
-        Title = "Systemeinstellungen";
+        Title = Loc.T("Systemeinstellungen");
         Width = 900; Height = 720; MinWidth = 780; MinHeight = 520;
         Material = GlassMaterial.Solid;
         TitleBarHeight = 52;
@@ -363,7 +363,7 @@ public sealed class SettingsWindow : GlassWindow
         MarkNav();
         _navigating = false;
         var page = Pages.FirstOrDefault(p => p.Key == key);
-        _title.Text = page?.Title ?? (SubPages.TryGetValue(key, out var sub) ? sub.Title : "");
+        _title.Text = Loc.T(page?.Title ?? (SubPages.TryGetValue(key, out var sub) ? sub.Title : ""));
         if (page is not null) Hero(page);
         if (page?.WindowsUri is { } uri) { WindowsPage(page, uri); return; }
         switch (key)
@@ -422,6 +422,11 @@ public sealed class SettingsWindow : GlassWindow
         {
             rows.Add(Row("Bluetooth", RadioToggle(bluetooth: true)));
             rows.Add(Row("Gerät hinzufügen", Btn("Gerät koppeln …", () => ShellActions.Launch("ms-settings:connecteddevices"))));
+            var f = App.Settings.Features;
+            rows.Add(Row("AirPods-Karte beim Öffnen des Case", Toggle(f.AirPodsPopup, on => { f.AirPodsPopup = on; Save(); if (on) AirPodsService.Start(); else AirPodsService.Stop(); }),
+                "Zeigt Akku von links, rechts und Case. Hört nur auf Bluetooth-Signale direkt neben dem PC."));
+            rows.Add(Row("Automatisch verbinden", Toggle(f.AirPodsAutoConnect, on => { f.AirPodsAutoConnect = on; Save(); }), "Gekoppelte AirPods verbinden sich beim Öffnen des Case – wie am iPhone."));
+            rows.Add(Row("Karte testen", Btn("Anzeigen", () => Shell.AirPodsWindow.ShowFor(AirPodsService.Current ?? new PodStatus("AirPods Pro (2. Generation)", new Battery(80, false), new Battery(70, false), new Battery(100, true), true, -40, DateTime.UtcNow)))));
         }
         else if (p.Key == "display")
         {
@@ -460,6 +465,64 @@ public sealed class SettingsWindow : GlassWindow
             rows.Add(Row("Monitore", Value(string.Join(", ", Monitors.All().Select(m => $"{m.Width}×{m.Height}")))));
         rows.Add(Row("Alle Optionen", Btn("In Windows öffnen", () => ShellActions.Launch(uri), accent: true)));
         _content.Children.Add(Group(rows.ToArray()));
+        if (p.Key == "sound") AudioSharePage();
+    }
+
+    /// <summary>Ton teilen: zum Beispiel AirPods und ein Headset gleichzeitig – für Gäste.</summary>
+    private void AudioSharePage()
+    {
+        var f = App.Settings.Features;
+        var outputs = AudioShare.Outputs();
+        var source = outputs.FirstOrDefault(o => o.IsDefault);
+        var others = outputs.Where(o => !o.IsDefault).ToList();
+        if (f.AudioShareDevice is null || others.All(o => o.Id != f.AudioShareDevice)) f.AudioShareDevice = others.FirstOrDefault()?.Id;
+
+        var status = Value("");
+        void Refresh() => status.Text = Loc.T(AudioShare.IsRunning ? "Läuft" : AudioShare.LastError is { } err ? "Fehler: " + err : "Aus");
+
+        var pick = new Button { Content = others.FirstOrDefault(o => o.Id == f.AudioShareDevice)?.Name ?? Loc.T("Kein zweites Gerät"), Margin = new Thickness(8, 0, 0, 0), MaxWidth = 260 };
+        pick.IsEnabled = others.Count > 0;
+        pick.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = pick, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var o in others)
+            {
+                var item = new MenuItem { Header = o.Name, IsCheckable = true, IsChecked = o.Id == f.AudioShareDevice };
+                item.Click += (_, _) =>
+                {
+                    f.AudioShareDevice = o.Id; Save(); pick.Content = o.Name;
+                    if (AudioShare.IsRunning) AudioShare.Start(o.Id, f.AudioShareDelayMs);
+                };
+                menu.Items.Add(item);
+            }
+            menu.IsOpen = true;
+        };
+
+        var toggle = Toggle(AudioShare.IsRunning, on =>
+        {
+            if (on && f.AudioShareDevice is { } id) AudioShare.Start(id, f.AudioShareDelayMs);
+            else AudioShare.Stop();
+            Dispatcher.BeginInvoke(Refresh, System.Windows.Threading.DispatcherPriority.Background);
+        });
+        toggle.IsEnabled = others.Count > 0;
+
+        var delayText = Value($"{f.AudioShareDelayMs} ms");
+        var delay = SliderFor(0, 500, f.AudioShareDelayMs, v =>
+        {
+            f.AudioShareDelayMs = (int)Math.Round(v / 10) * 10;
+            AudioShare.DelayMs = f.AudioShareDelayMs;
+            delayText.Text = $"{f.AudioShareDelayMs} ms";
+            Save();
+        }, 180);
+        Refresh();
+
+        _content.Children.Add(Section("Ton teilen"));
+        _content.Children.Add(Group(
+            Row("Ton teilen", toggle, $"{Loc.T("Spielt den Ton von")} „{source?.Name ?? "?"}“ {Loc.T("zusätzlich auf einem zweiten Gerät – z. B. AirPods und ein Headset für Gäste.")}"),
+            Row("Zweites Gerät", pick),
+            Row("Verzögerung", new StackPanel { Orientation = Orientation.Horizontal, Children = { delayText, delay } },
+                "Bluetooth hinkt etwas hinterher. Hört ihr ein Echo, verschiebe den Regler, bis beide gleich klingen."),
+            Row("Status", status)));
     }
 
     /// <summary>Wie die Startseite der Windows-Einstellungen: Gerät, Verbindung und Windows Update auf einen Blick.</summary>
@@ -524,11 +587,20 @@ public sealed class SettingsWindow : GlassWindow
             NavRow("", gray, dark, "Funktionen", () => Navigate("features")),
             NavRow("", "#FF4CD964", "#FF20A83F", "Speicher & Leistung", () => Navigate("memory"))));
         _content.Children.Add(Group(NavRow("", "#FF4CA6FF", "#FF0A6CFF", "Sicherheit & Wiederherstellung", () => Navigate("recovery"))));
+        var a = App.Settings.Appearance;
+        _content.Children.Add(Group(
+            Row("Sprache", Segmented([("Auto", "Auto"), ("Deutsch", "de"), ("English", "en")], a.Language, l =>
+            {
+                a.Language = l;
+                Save();
+                if (GlassDesk.App.Windows.MacAlert.Ask(this, Loc.T("Nach Neustart aktiv"), Loc.T("Wird nach einem Neustart von GlassDesk übernommen."), Loc.T("Jetzt neu starten"), Loc.T("Später")))
+                    App.Restart();
+            }), "Auto = wie Windows.")));
     }
 
     private void About() => _content.Children.Add(Group(
         Row("Name", Value("GlassDesk")),
-        Row("Version", Value("0.7.0 Beta")),
+        Row("Version", Value(App.DisplayVersion)),
         Row("Copyright", Value("© 2026 Avand"), "PolyForm Noncommercial License 1.0.0 – kostenlos nutzen und ändern erlaubt, verkaufen nicht."),
         Row("Projektseite", Btn("GitHub öffnen", () => ShellActions.Launch("https://github.com/avand269-collab/GlassDesk"))),
         Row("Monitore", Value(Monitors.All().Count.ToString())),
@@ -547,7 +619,7 @@ public sealed class SettingsWindow : GlassWindow
                 else WindowsSettings.RemoveRunValue(AppPaths.AutostartValueName);
                 Log.Info($"Autostart {(on ? "aktiviert" : "deaktiviert")}");
             }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Autostart"); }
+            catch (Exception ex) { MacAlert.Show(this, "Autostart", ex.Message, AlertKind.Warning); }
             Render("login");
         }), "Halte beim Anmelden Shift gedrückt für den abgesicherten Start.")));
     }
@@ -567,7 +639,6 @@ public sealed class SettingsWindow : GlassWindow
             Row("Explore 26 ersetzt den Explorer", Toggle(f.FinderReplacesExplorer, on => { f.FinderReplacesExplorer = on; Save(); }), "Papierkorb und Systemsteuerung bleiben im Explorer."),
             Row("Fenster-Vorschau im Dock", Toggle(f.WindowPreviews, on => { f.WindowPreviews = on; Save(); }), "Zeigt beim Überfahren alle Fenster einer App."),
             Row("Maus schütteln zum Finden", Toggle(f.ShakeToFindCursor, on => { f.ShakeToFindCursor = on; Save(); ShellHost.Current?.UpdateFeatures(); }), "Pausiert im Vollbild."),
-            Row("Mac-Knöpfe an anderen Programmen", Toggle(f.MacButtonsOnApps, on => { f.MacButtonsOnApps = on; Save(); }), "Rot, Gelb, Grün oben links – nur bei Programmen mit normaler Titelleiste."),
             Row("Programme unter der Menüleiste halten", Toggle(f.KeepWindowsBelowMenuBar, on => { f.KeepWindowsBelowMenuBar = on; Save(); })),
             Row("Strg+Esc zeigt Dock und Menüleiste", Toggle(sh.CtrlEscShowsShell, on => { sh.CtrlEscShowsShell = on; Save(); }), "Die Win-Taste zeigt weiterhin nur die Windows-Taskleiste."),
             Row("Sekundenzeiger der Uhren", Toggle(f.ClockSeconds, on => { f.ClockSeconds = on; Rebuild(); }), "Aus = weniger Rechenarbeit.")));
@@ -604,7 +675,7 @@ public sealed class SettingsWindow : GlassWindow
             {
                 a.MacCursor = on; Save();
                 var (ok, msg) = on ? CursorTheme.Apply() : CursorTheme.Restore();
-                if (!ok) MessageBox.Show(this, msg, "Mauszeiger");
+                if (!ok) MacAlert.Show(this, "Mauszeiger", msg, AlertKind.Warning);
                 Render("appearance");
             }), "Beim Ausschalten kommt dein vorheriger Windows-Mauszeiger zurück.")));
     }
@@ -715,12 +786,12 @@ public sealed class SettingsWindow : GlassWindow
             Row("Widgets hinzufügen oder entfernen", Btn("Widgets bearbeiten …", () => { if (ShellHost.Current?.PrimaryDesktop is { } d) WidgetGalleryWindow.ShowFor(d); }, accent: true), "Oder Rechtsklick auf den Schreibtisch.")));
         var city = new TextBox { Width = 190, Text = w.WeatherCity ?? "", Tag = "z. B. Berlin" };
         var status = new TextBlock { Style = (Style)FindResource("CaptionText"), TextWrapping = TextWrapping.Wrap };
-        status.Text = w.WeatherLatitude is null ? "Kein Ort gewählt – es werden keine Wetterdaten abgefragt." : $"Aktuell: {w.WeatherCity}";
+        status.Text = Loc.T(w.WeatherLatitude is null ? "Kein Ort gewählt – es werden keine Wetterdaten abgefragt." : $"Aktuell: {w.WeatherCity}");
         var apply = Btn("Übernehmen", async () =>
         {
             var q = city.Text.Trim();
             if (q.Length == 0) return;
-            status.Text = "Suche Ort …";
+            status.Text = Loc.T("Suche Ort …");
             try
             {
                 var found = await WeatherService.GeocodeAsync(q);
@@ -730,7 +801,7 @@ public sealed class SettingsWindow : GlassWindow
                 w.WeatherLongitude = found.Value.lon;
                 Save();
                 WeatherService.Invalidate();
-                status.Text = $"Gespeichert: {found.Value.name}";
+                status.Text = Loc.T($"Gespeichert: {found.Value.name}");
                 RebuildShellSoon();
             }
             catch (Exception ex) { status.Text = "Keine Verbindung zum Wetterdienst: " + ex.Message; }
@@ -798,7 +869,6 @@ public sealed class SettingsWindow : GlassWindow
                 "Titel, Cover und Steuerung der gerade spielenden App (über die Windows-Mediensteuerung)."),
             Row("Lautstärke", Toggle(island.ShowVolume, on => { island.ShowVolume = on; IslandChanged(); }), "Damit die Dynamic Island Lautstärke-Änderungen zeigen kann."),
             Row("Standort fürs Wetter", Btn(w.WeatherCity ?? "Kein Ort", () => Navigate("widgets")), "Nur die Stadt, die du selbst eingibst. Kein GPS."),
-            Row("Mac-Knöpfe an anderen Programmen", Toggle(f.MacButtonsOnApps, on => { f.MacButtonsOnApps = on; Save(); }), "Liest nur, wo die Titelleiste liegt. Im Programm wird nichts verändert."),
             Row("Programme unter der Menüleiste halten", Toggle(f.KeepWindowsBelowMenuBar, on => { f.KeepWindowsBelowMenuBar = on; Save(); }), "Rutscht ein Fenster hinter die Menüleiste, wird es darunter geschoben.")));
         _content.Children.Add(Section("Nicht möglich"));
         _content.Children.Add(Group(
@@ -825,9 +895,14 @@ public sealed class SettingsWindow : GlassWindow
         _memoryTick();
         _memory.Start();
         _content.Children.Add(Group(
-            Row("Gerade im Arbeitsspeicher", used, "Dieser Wert entspricht dem Task-Manager."),
-            Row("Insgesamt reserviert", priv),
+            Row("Im Arbeitsspeicher", used, "Dieser Wert entspricht dem Task-Manager (Spalte Arbeitsspeicher)."),
+            Row("Zugesagte Reserve", priv, "Von Windows nur vorgemerkt, nicht belegt. Andere Programme können diesen Platz trotzdem nutzen."),
             Row("Ungenutzten Speicher freigeben", Btn("Jetzt freigeben", () => { MemoryService.ReleaseNow(); _memoryTick?.Invoke(); }, accent: true))));
+        _content.Children.Add(Section("Speichermodus"));
+        _content.Children.Add(Group(
+            Row("Modus", Segmented([("Auto", "Auto"), ("Leistung", "Leistung"), ("Ausgewogen", "Ausgewogen"), ("Sparsam", "Sparsam")], f.MemoryMode, m => { f.MemoryMode = m; Save(); Render("memory"); }),
+                $"Dein PC hat {MemoryService.TotalRamGb:0} GB RAM. Aktiv: {MemoryService.EffectiveMode}. Auto nutzt bis 16 GB den Sparmodus."),
+            Row("Was Sparsam macht", Value(""), "Effekte bleiben an. Gespart wird nur dort, wo man es nicht sieht: weniger Dateisymbole im Speicher, der Schreibtisch schläft hinter maximierten Fenstern und nach 90 Sekunden Leerlauf wird aufgeräumt.")));
         _content.Children.Add(Section("Automatisch sparen"));
         _content.Children.Add(Group(
             Row("Im Vollbild schlafen legen", Toggle(f.SleepInFullscreen, on => { f.SleepInFullscreen = on; Save(); }), "Widgets und Desktop-Symbole werden entladen, solange ein Spiel oder Video den Bildschirm füllt."),

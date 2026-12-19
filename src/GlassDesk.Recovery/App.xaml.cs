@@ -18,6 +18,12 @@ public partial class App : Application
         base.OnStartup(e);
         var args = e.Args.Select(a => a.ToLowerInvariant()).ToArray();
 
+        if (args.Contains("--uninstall"))
+        {
+            Shutdown(Uninstaller.Run());
+            return;
+        }
+
         if (args.Contains("--snapshot"))
         {
             try

@@ -94,21 +94,30 @@
         <Style TargetType="GridViewColumnHeader">
             <Setter Property="Foreground" Value="{DynamicResource LabelSecondaryBrush}"/>
             <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="GridViewColumnHeader">
+                        <!-- Wie im Finder: nur eine feine Linie unten und kurze, blasse Trenner zwischen den Spalten -->
                         <Grid>
-                            <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,1,1" Padding="14,5,8,5">
+                            <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,0,0,1" Padding="14,6,8,6" CornerRadius="0">
                                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                             </Border>
+                            <Border x:Name="Divider" Width="1" Height="13" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,1"
+                                    Background="{DynamicResource SeparatorBrush}" Opacity="0.7" IsHitTestVisible="False"/>
                             <Thumb x:Name="PART_HeaderGripper" HorizontalAlignment="Right" Width="6" Margin="0,0,-3,0" Cursor="SizeWE">
                                 <Thumb.Template><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Thumb.Template>
                             </Thumb>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverFillBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource LabelPrimaryBrush}"/>
+                            </Trigger>
+                            <!-- Leerer Rest rechts neben der letzten Spalte: keine Trennlinie -->
+                            <Trigger Property="Role" Value="Padding">
+                                <Setter TargetName="Divider" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="PART_HeaderGripper" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

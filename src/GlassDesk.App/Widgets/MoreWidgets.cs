@@ -115,10 +115,10 @@ public sealed class NowPlayingWidget : GlassPanel
         void Show()
         {
             var info = MediaHub.Current;
-            _title.Text = info is null || string.IsNullOrWhiteSpace(info.Title) ? "Nichts wird abgespielt" : info.Title;
-            _artist.Text = info is null ? "" : string.IsNullOrWhiteSpace(info.Artist) ? info.App : info.Artist;
+            _title.Text = Loc.T(info is null || string.IsNullOrWhiteSpace(info.Title) ? "Nichts wird abgespielt" : info.Title);
+            _artist.Text = Loc.T(info is null ? "" : string.IsNullOrWhiteSpace(info.Artist) ? info.App : info.Artist);
             _art.Source = info?.Artwork;
-            _play.Text = info?.IsPlaying == true ? "" : "";
+            _play.Text = Loc.T(info?.IsPlaying == true ? "" : "");
         }
         Loaded += (_, _) => { MediaHub.Acquire(); MediaHub.Changed += Show; Show(); };
         Unloaded += (_, _) => { MediaHub.Changed -= Show; MediaHub.Release(); };

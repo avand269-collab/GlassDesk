@@ -16,15 +16,15 @@ public sealed class TrayIcon : IDisposable
     {
         _image = CreateIcon();
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Design-Galerie öffnen", null, (_, _) => openGallery());
-        menu.Items.Add("Wiederherstellung öffnen …", null, (_, _) => openRecovery());
+        menu.Items.Add(Loc.T("Design-Galerie öffnen"), null, (_, _) => openGallery());
+        menu.Items.Add(Loc.T("Wiederherstellung öffnen …"), null, (_, _) => openRecovery());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("GlassDesk beenden", null, (_, _) => exit());
+        menu.Items.Add(Loc.T("GlassDesk beenden"), null, (_, _) => exit());
 
         _icon = new NotifyIcon
         {
             Icon = _image,
-            Text = "GlassDesk  (Not-Aus: Strg+Alt+Shift+Q)",
+            Text = Loc.T("GlassDesk  (Not-Aus: Strg+Alt+Shift+Q)"),
             ContextMenuStrip = menu,
             Visible = true,
         };

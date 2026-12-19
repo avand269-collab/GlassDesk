@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -32,11 +32,33 @@ public partial class App : Application
     /// <summary>Für Selbsttests: Oberfläche und Windows-Zustand bleiben unberührt.</summary>
     public static bool TestMode { get; set; }
 
+    /// <summary>Version für die Anzeige, z. B. „0.7.1 Beta“.</summary>
+    public static string DisplayVersion =>
+        (typeof(App).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false).FirstOrDefault() as System.Reflection.AssemblyInformationalVersionAttribute)?.InformationalVersion
+            .Replace("-beta", " Beta") ?? "";
+
+    /// <summary>GlassDesk normal beenden (Windows wird zurückgestellt) und gleich wieder starten.</summary>
+    public static void Restart()
+    {
+        try
+        {
+            if (Environment.ProcessPath is { } exe) Process.Start(new ProcessStartInfo(exe, "--restart") { UseShellExecute = false });
+        }
+        catch (Exception ex) { Log.Error("Neustart", ex); return; }
+        Current.Shutdown();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         if (TestMode) return;
         AppPaths.ProcessTag = "app";
         _singleInstance = new Mutex(true, AppPaths.SingleInstanceMutexName, out bool isFirst);
+        if (!isFirst && e.Args.Contains("--restart"))
+        {
+            // Neustart: warten, bis die alte Instanz Windows zurückgestellt und sich beendet hat
+            try { isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(20)); }
+            catch (AbandonedMutexException) { isFirst = true; }
+        }
         if (!isFirst)
         {
             Log.Info("GlassDesk läuft bereits – zweite Instanz beendet.");
@@ -74,6 +96,14 @@ public partial class App : Application
         catch (Exception ex) { Log.Error("Windows-Zustand konnte nicht gesichert werden.", ex); }
 
         Settings = SettingsStore.Load();
+        GlassDesk.App.Services.Loc.Initialize(Settings.Appearance.Language);
+        if (GlassDesk.App.Services.Loc.English)
+        {
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = GlassDesk.App.Services.Loc.Culture;
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = GlassDesk.App.Services.Loc.Culture;
+            Thread.CurrentThread.CurrentCulture = GlassDesk.App.Services.Loc.Culture;
+            Thread.CurrentThread.CurrentUICulture = GlassDesk.App.Services.Loc.Culture;
+        }
         Motion.Enabled = Settings.Appearance.Animations;
         ThemeManager.Initialize(Settings.Appearance);
         // Menüs, Tooltips und Popups bekommen echte, rund zugeschnittene Glasflächen
@@ -217,7 +247,7 @@ public partial class App : Application
         var exe = AppPaths.RecoveryExePath;
         if (!File.Exists(exe))
         {
-            MessageBox.Show($"Die Wiederherstellungs-App wurde nicht gefunden:\n{exe}", "GlassDesk", MessageBoxButton.OK, MessageBoxImage.Warning);
+            GlassDesk.App.Windows.MacAlert.Show(null, "Wiederherstellung nicht gefunden", $"Die Wiederherstellungs-App fehlt:\n{exe}", GlassDesk.App.Windows.AlertKind.Warning);
             return;
         }
         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });

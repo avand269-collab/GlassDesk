@@ -16,7 +16,7 @@ public enum FileItemType { File, App, Drive }
 /// <summary>Eine Datei, ein Ordner, ein Laufwerk oder eine App in Finder und auf dem Schreibtisch.</summary>
 public sealed class FileItem : INotifyPropertyChanged
 {
-    private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
+    private static CultureInfo De => Services.Loc.Culture;
     private ImageSource? _icon;
     private bool _iconRequested, _selected, _renaming;
 

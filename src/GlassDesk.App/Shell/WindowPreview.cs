@@ -1,3 +1,4 @@
+using GlassDesk.App.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -24,7 +25,7 @@ public sealed class WindowPreview : GlassWindow
     {
         _targets = targets.Take(Math.Max(1, (int)(monitor.Width / monitor.DpiScale / (CardWidth + 12)) - 1)).ToList();
         _centerX = centerX; _bottom = bottom; _monitor = monitor;
-        Title = "Fenster-Vorschau";
+        Title = Loc.T("Fenster-Vorschau");
         Material = GlassMaterial.Solid;
         WindowCornerRadius = new CornerRadius(16);
         ShowInSwitcher = false;

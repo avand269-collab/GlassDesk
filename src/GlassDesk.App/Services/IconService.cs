@@ -180,6 +180,7 @@ public static class IconService
 
     /// <summary>Gibt Symbole von Dateien frei, wenn kein Finder mehr offen ist.</summary>
     public static void TrimFileIcons() => FileCache.Clear();
+    public static int FileIconCount => FileCache.Count;
 
     private static ImageSource? Shell(string path, int size, bool iconOnly)
     {

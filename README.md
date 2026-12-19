@@ -37,8 +37,10 @@ Außerdem wichtig:
 - **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor
 - **Suche** (Alt + Leertaste) für Programme, Dateien, Rechnen und Einstellungen
 - **Insel** oben in der Mitte: Musik mit Cover, Lautstärke, Timer, Kalender-Erinnerungen
-- **Mac-Fensterknöpfe** (rot, gelb, grün) an Programmen mit normaler Windows-Titelleiste
 - **Fenster rutschen nicht hinter die Menüleiste**
+- **Quick Look**: Datei markieren, Leertaste drücken, Vorschau sehen (Bilder, Videos, PDFs, Texte)
+- **AirPods-Karte**: Case öffnen, Akku von links, rechts und Case sehen und mit einem Klick verbinden
+- **Speichermodus** (Auto, Leistung, Ausgewogen, Sparsam), damit es auch auf PCs mit 16 GB RAM rund läuft
 - **Einstellungen im Mac-Stil**, inklusive WLAN, Bluetooth, Helligkeit, Ton und einer Seite für Datenschutz
 - **Kalender**, **Widgets** auf dem Schreibtisch
 
@@ -59,11 +61,11 @@ Außerdem wichtig:
 2. `GlassDesk-Setup-…-beta.exe` unter [Releases](../../releases) herunterladen und starten.
 3. Sprache für das Setup wählen (Deutsch oder English).
 
-Windows zeigt bei neuen Programmen ohne Signatur oft eine SmartScreen-Warnung. Das liegt daran, dass ich kein (teures) Zertifikat habe. Über „Weitere Informationen → Trotzdem ausführen“ geht es weiter.
+Windows zeigt bei neuen Programmen ohne Signatur oft eine SmartScreen-Warnung. Das liegt daran, dass ich kein (teures) Zertifikat habe. Über „Weitere Informationen → Trotzdem ausführen“ geht es weiter. Warum einzelne Virenscanner anschlagen können und was das Setup genau macht, steht in **[docs/VirusTotal.md](docs/VirusTotal.md)**.
 
 **Deinstallieren:** Windows-Einstellungen → Apps → GlassDesk.
 
-Hinweis: Die Oberfläche von GlassDesk selbst ist im Moment nur auf Deutsch.
+Die Oberfläche gibt es auf Deutsch und Englisch. Sie richtet sich nach der Windows-Sprache und lässt sich unter Einstellungen → Allgemein → Sprache umstellen.
 
 ## Was (noch) nicht geht
 
@@ -72,7 +74,7 @@ Manche Wünsche lassen sich nicht sauber umsetzen, ohne sich in fremde Programme
 - Die **Speichern-Fenster anderer Programme** bleiben die normalen Windows-Fenster.
 - **Mitteilungen anderer Apps** darf GlassDesk nicht lesen, das erlaubt Windows nur Apps aus dem Microsoft Store.
 - Die **Windows-Einstellungs-App** selbst lässt sich nicht umgestalten. Die wichtigsten Schalter gibt es dafür direkt in den GlassDesk-Einstellungen.
-- Programme mit eigener Titelleiste (Chrome, Office, VS Code …) bekommen keine Mac-Knöpfe, damit nichts verdeckt wird.
+- Andere Programme behalten ihre eigenen Windows-Fensterknöpfe. Mac-Knöpfe gibt es nur in GlassDesk und Explore 26.
 
 ## Eigene Icons
 
@@ -137,7 +139,7 @@ GlassDesk does not replace the Windows shell, does not inject code into other pr
 
 ### Install
 
-Install the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64), then run `GlassDesk-Setup-…-beta.exe` from [Releases](../../releases). The setup is available in English and German. **The GlassDesk interface itself is currently German only.**
+Install the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64), then run `GlassDesk-Setup-…-beta.exe` from [Releases](../../releases). The setup and the interface are available in English and German (Settings → General → Language). If a virus scanner complains, see [docs/VirusTotal.md](docs/VirusTotal.md).
 
 ### Icons
 

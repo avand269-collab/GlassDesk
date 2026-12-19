@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -71,7 +71,7 @@ public static class FileOps
                 {
                     if (dest.StartsWith(src.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
                     {
-                        MessageBox.Show("Ein Ordner kann nicht in sich selbst kopiert werden.", "Explore 26", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        Windows.MacAlert.Show(null, "Nicht möglich", "Ein Ordner kann nicht in sich selbst kopiert werden.", Windows.AlertKind.Warning);
                         continue;
                     }
                     if (move) FileSystem.MoveDirectory(src, dest, UIOption.AllDialogs, UICancelOption.DoNothing);
@@ -113,10 +113,10 @@ public static class FileOps
     {
         if (paths.Count == 0) return false;
         var what = paths.Count == 1 ? $"„{Path.GetFileName(paths[0].TrimEnd('\\'))}“" : $"{paths.Count} Objekte";
-        var answer = owner is null
-            ? MessageBox.Show($"{what} in den Papierkorb legen?\n\nDu kannst sie dort jederzeit wiederherstellen.", "In den Papierkorb legen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
-            : MessageBox.Show(owner, $"{what} in den Papierkorb legen?\n\nDu kannst sie dort jederzeit wiederherstellen.", "In den Papierkorb legen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return false;
+        var trash = Services.IconService.GetTrashIcon(full: true);
+        var icon = trash.Wait(400) ? trash.Result : null;
+        if (!Windows.MacAlert.Ask(owner, $"{what} in den Papierkorb legen?", "Du kannst sie dort jederzeit wiederherstellen.",
+                "In den Papierkorb", destructive: true, icon: icon)) return false;
 
         foreach (var p in paths)
         {
@@ -138,7 +138,7 @@ public static class FileOps
         if (newName.Length == 0) return null;
         if (newName.IndexOfAny(Invalid) >= 0)
         {
-            MessageBox.Show("Der Name darf diese Zeichen nicht enthalten:  \\ / : * ? \" < > |", "Umbenennen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Windows.MacAlert.Show(null, "Name nicht möglich", "Der Name darf diese Zeichen nicht enthalten:  \\ / : * ? \" < > |", Windows.AlertKind.Warning);
             return null;
         }
         var dir = Path.GetDirectoryName(path.TrimEnd('\\'))!;
@@ -147,7 +147,7 @@ public static class FileOps
         bool caseOnly = string.Equals(dest, path, StringComparison.OrdinalIgnoreCase);
         if (!caseOnly && (File.Exists(dest) || Directory.Exists(dest)))
         {
-            MessageBox.Show($"Der Name „{newName}“ wird bereits verwendet.", "Umbenennen", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Windows.MacAlert.Show(null, "Name schon vergeben", $"Der Name „{newName}“ wird bereits verwendet. Bitte wähle einen anderen.", Windows.AlertKind.Warning);
             return null;
         }
         try
@@ -175,6 +175,6 @@ public static class FileOps
     private static void Error(string what, Exception ex)
     {
         Log.Error(what, ex);
-        MessageBox.Show($"{what}.\n\n{ex.Message}", "Explore 26", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Windows.MacAlert.Show(null, what, ex.Message, Windows.AlertKind.Warning);
     }
 }

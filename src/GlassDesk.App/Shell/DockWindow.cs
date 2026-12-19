@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -103,7 +103,7 @@ public sealed class DockWindow : ShellWindow
         Background = Brushes.Transparent;
         Topmost = true;
         NoActivate = true;
-        Title = "GlassDesk Dock";
+        Title = Loc.T("GlassDesk Dock");
         FontFamily = (FontFamily)FindResource("SystemFont");
 
         _pill.CornerRadius = new CornerRadius(Math.Round(IconSize * 0.42 + Pad));
@@ -381,7 +381,7 @@ public sealed class DockWindow : ShellWindow
         bool showLabel = hovered is not null && _hover >= 0.3 && _preview is null;
         _label.Visibility = showLabel ? Visibility.Visible : Visibility.Hidden;
         if (!showLabel) return;
-        _labelText.Text = hovered!.Label.Length > 50 ? hovered.Label[..47] + "…" : hovered.Label;
+        _labelText.Text = Loc.T(hovered!.Label.Length > 50 ? hovered.Label[..47] + "…" : hovered.Label);
         _label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Canvas.SetLeft(_label, hovered.X + hovered.Size / 2 - _label.DesiredSize.Width / 2);
         Canvas.SetTop(_label, baseline - hovered.Size - _label.DesiredSize.Height - 8);
@@ -516,6 +516,7 @@ public sealed class DockWindow : ShellWindow
             var hwnd = v.Window.Hwnd;
             menu.Items.Add(Item("Wiederherstellen", () => Win.Activate(hwnd)));
             menu.Items.Add(Item("Schließen", () => Win.RequestClose(hwnd)));
+            menu.Items.Add(Item("Task beenden", () => ForceQuit([hwnd])));
         }
         else if (v.App is not null)
         {
@@ -540,9 +541,31 @@ public sealed class DockWindow : ShellWindow
             {
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Item(targets.Count > 1 ? "Alle Fenster schließen" : "Beenden", () => { foreach (var t in targets) Win.RequestClose(t.Hwnd); }));
+                menu.Items.Add(Item("Task beenden", () => ForceQuit(targets.Select(t => t.Hwnd))));
             }
         }
         menu.IsOpen = true;
+    }
+
+    private static readonly string[] Protected = ["explorer", "csrss", "winlogon", "dwm", "lsass", "services", "smss", "wininit", "svchost", "sihost", "ctfmon"];
+
+    /// <summary>
+    /// Wie "Task beenden" im Task-Manager: Programm sofort beenden, auch wenn es nicht mehr reagiert.
+    /// Windows-Systemprozesse und GlassDesk selbst sind ausgenommen.
+    /// </summary>
+    private static void ForceQuit(IEnumerable<nint> windows)
+    {
+        foreach (var pid in windows.Select(Win.GetProcessId).Where(p => p != 0 && p != (uint)Environment.ProcessId).Distinct())
+        {
+            try
+            {
+                using var proc = System.Diagnostics.Process.GetProcessById((int)pid);
+                if (Protected.Contains(proc.ProcessName, StringComparer.OrdinalIgnoreCase)) continue;
+                Log.Info($"Task beenden: {proc.ProcessName}");
+                proc.Kill(entireProcessTree: false);
+            }
+            catch (Exception ex) { Log.Warn("Task konnte nicht beendet werden", ex); }
+        }
     }
 
     private void TogglePin(DockApp app)

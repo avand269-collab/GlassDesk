@@ -50,7 +50,7 @@ public sealed class CalendarWindow : GlassWindow
 
     private CalendarWindow()
     {
-        Title = "Kalender";
+        Title = Loc.T("Kalender");
         Width = 1120; Height = 760; MinWidth = 820; MinHeight = 540;
         Material = GlassMaterial.Solid;
         TitleBarHeight = 58;
@@ -487,7 +487,7 @@ public sealed class CalendarWindow : GlassWindow
             { Fail("Bitte die Uhrzeit so eingeben: 14:30"); return; }
             var s = sd.Add(st); var e = ed.Add(et);
             if (e < s) { Fail("Das Ende liegt vor dem Beginn."); return; }
-            ev.Title = title.Text.Trim().Length > 0 ? title.Text.Trim() : "Neuer Termin";
+            ev.Title = Loc.T(title.Text.Trim().Length > 0 ? title.Text.Trim() : "Neuer Termin");
             ev.Location = location.Text.Trim(); ev.Notes = notes.Text; ev.Start = s; ev.End = e; ev.AllDay = whole;
             ev.Calendar = calendar; ev.Repeat = repeat; ev.ReminderMinutes = reminder;
             _date = s.Date;
@@ -525,7 +525,7 @@ public sealed class CalendarWindow : GlassWindow
             var remove = new Button { Content = "Termin löschen", Style = (Style)FindResource("DestructiveButton"), HorizontalAlignment = HorizontalAlignment.Left };
             remove.Click += (_, _) =>
             {
-                if (MessageBox.Show(this, $"„{ev.Title}“ wirklich löschen?", "Kalender", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (!MacAlert.Ask(this, $"„{ev.Title}“ löschen?", "Der Termin wird aus dem Kalender entfernt.", "Löschen", destructive: true, kind: AlertKind.Warning)) return;
                 CloseInspector();
                 CalendarStore.Remove(ev);
             };

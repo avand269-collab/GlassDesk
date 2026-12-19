@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -100,12 +100,21 @@ public partial class FinderWindow : GlassWindow
         Closing += (_, _) => { if (IsReal) NoteRecent(_current); };
         Closed += (_, _) =>
         {
+            _closed = true;
+            foreach (var t in new[] { _reload, _searchDelay, _deviceDelay, _spring }) t.Stop();
             FileItem.Renamed -= OnRenamed;
             _watcher?.Dispose();
             _loadCts?.Cancel();
             _searchCts?.Cancel();
             OpenWindows.Remove(this);
             WindowsChanged?.Invoke();
+            // Listen leeren: Sonst läuft ein interner Aufräum-Zeitgeber der WPF-Listen weiter
+            // und hält das geschlossene Fenster samt aller Dateien im Speicher fest.
+            foreach (var list in new ItemsControl[] { IconView, ListViewCtl, GalleryStrip }) list.ItemsSource = null;
+            foreach (var list in ColumnHost.Children.OfType<ItemsControl>()) list.ItemsSource = null;
+            ColumnHost.Children.Clear();
+            _items = new();
+            Dispatcher.BeginInvoke(() => Content = null, DispatcherPriority.Background);
             if (OpenWindows.Count == 0) { IconService.TrimFileIcons(); MemoryService.Schedule(); }
         };
     }
@@ -515,7 +524,7 @@ public partial class FinderWindow : GlassWindow
     {
         if (!target.StartsWith("::") && !IsNetworkHost(target) && !Directory.Exists(target))
         {
-            MessageBox.Show(this, $"Windows findet „{target}“ nicht. Überprüfe die Schreibweise.", "Explore 26", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Windows.MacAlert.Show(this, "Ort nicht gefunden", $"„{target}“ gibt es nicht. Überprüfe die Schreibweise.", Windows.AlertKind.Warning);
             SyncSidebar();
             return;
         }
@@ -625,15 +634,18 @@ public partial class FinderWindow : GlassWindow
 
     // ================= Laden =================
 
+    /// <summary>Nach dem Schließen nichts mehr laden oder überwachen – sonst hält sich das Fenster selbst im Speicher.</summary>
+    private bool _closed;
+
     private void Watch()
     {
         _watcher?.Dispose();
         _watcher = null;
-        if (!IsReal || IsNetworkHost(_current)) return;
+        if (_closed || !IsReal || IsNetworkHost(_current)) return;
         try
         {
             _watcher = new FileSystemWatcher(_current) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite, EnableRaisingEvents = true };
-            void Changed() => Dispatcher.BeginInvoke(() => { _reload.Stop(); _reload.Start(); });
+            void Changed() => Dispatcher.BeginInvoke(() => { if (_closed) return; _reload.Stop(); _reload.Start(); });
             _watcher.Created += (_, _) => Changed();
             _watcher.Deleted += (_, _) => Changed();
             _watcher.Changed += (_, _) => Changed();
@@ -646,6 +658,7 @@ public partial class FinderWindow : GlassWindow
     {
         // Wird z. B. von einer Dateiüberwachung angestoßen: immer im Oberflächen-Thread weitermachen
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => Load(keepSelection)); return; }
+        if (_closed) return;
         _loadCts?.Cancel();
         var cts = _loadCts = new CancellationTokenSource();
         var selected = keepSelection ? SelectedPaths().ToHashSet(StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -653,7 +666,7 @@ public partial class FinderWindow : GlassWindow
         var target = _current;
         var tab = _tab;
         if (!keepSelection) { _items = new(); ApplyView(); EmptyText.Visibility = Visibility.Collapsed; }
-        StatusText.Text = "Wird geladen …";
+        StatusText.Text = Loc.T("Wird geladen …");
         List<FileItem> items;
         string? error = null;
         try
@@ -822,7 +835,7 @@ public partial class FinderWindow : GlassWindow
             if (lb.SelectedItem is not null) lb.ScrollIntoView(lb.SelectedItem);
         }
         EmptyText.Visibility = _shown.Count == 0 && _viewMode != "Columns" ? Visibility.Visible : Visibility.Collapsed;
-        EmptyText.Text = filter.Length > 0 ? "Keine Treffer." : _current == Network ? "Keine Netzwerkgeräte gefunden." : "Dieser Ordner ist leer.";
+        EmptyText.Text = Loc.T(filter.Length > 0 ? "Keine Treffer." : _current == Network ? "Keine Netzwerkgeräte gefunden." : "Dieser Ordner ist leer.");
         UpdateStatus();
     }
 
@@ -976,7 +989,7 @@ public partial class FinderWindow : GlassWindow
         if (item is null) return;
         LoadLargeImage(item, PreviewImage, 600);
         PreviewName.Text = item.Name;
-        PreviewKind.Text = item.IsFolder ? item.Kind : $"{item.Kind} – {item.SizeText}";
+        PreviewKind.Text = Loc.T(item.IsFolder ? item.Kind : $"{item.Kind} – {item.SizeText}");
         PreviewInfo.Children.Clear();
         PreviewInfo.RowDefinitions.Clear();
         PreviewInfo.ColumnDefinitions.Clear();
@@ -1089,7 +1102,9 @@ public partial class FinderWindow : GlassWindow
         _collapseTo = null;
         var paths = SelectedFiles().ToArray();
         if (paths.Length == 0) return;
-        DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+        var dragged = _items.Where(i => i.IsSelected).ToList();
+        Shell.DragGhost.Run((DependencyObject)sender, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
+            dragged.Select(i => i.Icon).ToList(), dragged.Count == 1 ? dragged[0].Name : $"{paths.Length} Objekte", paths.Length);
     }
 
     private void OpenItem(FileItem item)
@@ -1298,7 +1313,7 @@ public partial class FinderWindow : GlassWindow
         _searchCts?.Cancel();
         var cts = _searchCts = new CancellationTokenSource();
         _tab.SearchBase = root;
-        StatusText.Text = $"Suche „{term}“ …";
+        StatusText.Text = Loc.T($"Suche „{term}“ …");
         var results = new List<FileItem>();
         try
         {
@@ -1367,14 +1382,29 @@ public partial class FinderWindow : GlassWindow
         else if (ctrl && key == Key.V && IsReal) FileOps.Paste(_current);
         else if (ctrl && key == Key.D && files.Count > 0) FileOps.Duplicate(files);
         else if (ctrl && key == Key.A && ActiveSelector() is ListBox lb) lb.SelectAll();
-        else if (key == Key.Space && sel.Count == 1) { if (!_showPreview) TogglePreview(); }
+        else if (key == Key.Space && sel.Count == 1 && sel[0].IsRealFile)
+        {
+            // Quick Look: Vorschau, Leertaste schließt wieder
+            var list = _shown.Where(i => i.IsRealFile).Select(i => i.Path).ToList();
+            Windows.QuickLookWindow.Toggle(list, Math.Max(0, list.IndexOf(sel[0].Path)), this);
+        }
         else return;
         e.Handled = true;
     }
 
     // ================= Ziehen & Ablegen =================
 
-    private string? DropTarget(DragEventArgs e) => ItemFromEvent(e) is { IsFolder: true } folder ? folder.Path : IsReal ? _current : null;
+    private string? DropTarget(DragEventArgs e)
+    {
+        // Seitenleiste: auf „Downloads“, „Schreibtisch“ usw. ablegen
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d is ListBoxItem { Tag: string t } && ReferenceEquals(ItemsControl.ItemsControlFromItemContainer((ListBoxItem)d), Sidebar))
+                return Directory.Exists(t) ? t : null;
+            if (d == Sidebar) return null;
+        }
+        return ItemFromEvent(e) is { IsFolder: true } folder ? folder.Path : IsReal ? _current : null;
+    }
 
     private void OnDragOver(object sender, DragEventArgs e)
     {

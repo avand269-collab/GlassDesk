@@ -1,3 +1,4 @@
+using GlassDesk.App.Services;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -133,7 +134,7 @@ public partial class GalleryWindow : GlassWindow
     {
         var de = CultureInfo.GetCultureInfo("de-DE");
         var today = DateTime.Today;
-        CalMonth.Text = today.ToString("MMMM", de).ToUpper(de);
+        CalMonth.Text = Loc.T(today.ToString("MMMM", de).ToUpper(de));
         CalGrid.Children.Clear();
 
         foreach (var d in new[] { "M", "D", "M", "D", "F", "S", "S" })

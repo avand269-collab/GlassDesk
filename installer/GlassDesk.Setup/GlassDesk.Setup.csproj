@@ -1,14 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>GlassDesk-Setup</AssemblyName>
     <RootNamespace>GlassDesk.Setup</RootNamespace>
     <ApplicationIcon>..\..\src\GlassDesk.App\glassdesk.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>GlassDesk Setup</AssemblyTitle>
+    <Description>Installiert GlassDesk für den aktuellen Benutzer.</Description>
     <OutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\setup-bin\$(Configuration)\</OutputPath>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\artifacts\installer-work\app.zip" LogicalName="app.zip" />
-    <EmbeddedResource Include="..\install.ps1" LogicalName="install.ps1" />
-    <EmbeddedResource Include="..\uninstall.ps1" LogicalName="uninstall.ps1" />
   </ItemGroup>
 </Project>

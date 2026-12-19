@@ -54,7 +54,7 @@ public sealed class DynamicIslandWindow : ShellWindow
         Background = Brushes.Transparent;
         Topmost = true;
         NoActivate = true;
-        Title = "GlassDesk Dynamic Island";
+        Title = Loc.T("GlassDesk Dynamic Island");
         FontFamily = (FontFamily)FindResource("SystemFont");
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
 
@@ -272,33 +272,33 @@ public sealed class DynamicIslandWindow : ShellWindow
                 extra = 96;
             }
             else extra = 130;
-            _center.Text = m.Level is null ? m.Text : "";
+            _center.Text = Loc.T(m.Level is null ? m.Text : "");
         }
         else if (_timerEnd is not null)
         {
-            _left.Content = Glyph("");
+            _left.Content = Loc.T(Glyph(""));
             _right.Content = new TextBlock { Text = TimerText(), Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A)), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
             extra = 56;
         }
         else if (_stopwatch is not null)
         {
-            _left.Content = Glyph("\uE916");
+            _left.Content = Loc.T(Glyph("\uE916"));
             _right.Content = new TextBlock { Text = StopwatchText(), Foreground = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58)), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
             extra = 56;
         }
         else if (hasMedia)
         {
             _left.Content = Art(media!.Artwork, Math.Max(16, S.Height - 9), 4);
-            _right.Content = media.IsPlaying ? _equalizer : Glyph("", 10, 0.7);
+            _right.Content = Loc.T(media.IsPlaying ? _equalizer : Glyph("", 10, 0.7));
             // Was gerade läuft, steht direkt in der Insel
-            _center.Text = string.IsNullOrWhiteSpace(media.Artist) ? media.Title : $"{media.Title} – {media.Artist}";
+            _center.Text = Loc.T(string.IsNullOrWhiteSpace(media.Artist) ? media.Title : $"{media.Title} – {media.Artist}");
             _center.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             extra = Math.Clamp(_center.DesiredSize.Width + 40, 90, 300);
         }
         else if (next is not null)
         {
-            _left.Content = Glyph("");
-            _center.Text = $"In {Math.Max(1, (int)Math.Ceiling((next.Start - DateTime.Now).TotalMinutes))} Min · {next.Event.Title}";
+            _left.Content = Loc.T(Glyph(""));
+            _center.Text = Loc.T($"In {Math.Max(1, (int)Math.Ceiling((next.Start - DateTime.Now).TotalMinutes))} Min · {next.Event.Title}");
             extra = 140;
         }
         else if (S.ShowClockWhenIdle) _center.Text = DateTime.Now.ToString("HH:mm");
@@ -385,7 +385,7 @@ public sealed class DynamicIslandWindow : ShellWindow
             return;
         }
 
-        var de = CultureInfo.GetCultureInfo("de-DE");
+        var de = Loc.Culture;
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Width = 140, Margin = new Thickness(0, 0, 14, 0) };
         left.Children.Add(Label(DateTime.Now.ToString("HH:mm"), 30, FontWeights.Light));
         left.Children.Add(Label(DateTime.Now.ToString("dddd, d. MMM", de), 11.5, null, 0.65));

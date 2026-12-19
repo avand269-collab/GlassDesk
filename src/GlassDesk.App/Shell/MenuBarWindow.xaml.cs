@@ -15,8 +15,8 @@ namespace GlassDesk.App.Shell;
 public partial class MenuBarWindow : ShellWindow
 {
     public const double BarHeight = 26;
-    private static readonly string[] Days = ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."];
-    private static readonly string[] Months = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
+    private static readonly string[] Days = Loc.English ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."];
+    private static readonly string[] Months = Loc.English ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] : ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."];
 
     private readonly ShellHost _host;
     private readonly DispatcherTimer _clock = new();
@@ -187,8 +187,7 @@ public partial class MenuBarWindow : ShellWindow
         var exe = _host.ActiveExe;
         if (_host.ActiveIsDesktop || exe is null)
         {
-            _appMenu.Items.Add(Item("Über GlassDesk", () => MessageBox.Show(
-                "GlassDesk – macOS-inspirierte Oberfläche für Windows\nVersion 0.1 (Phase 4)\n\nNot-Aus: Strg+Alt+Shift+Q", "Über GlassDesk")));
+            _appMenu.Items.Add(Item("Über GlassDesk", () => ((App)Application.Current).OpenSettings("about")));
             _appMenu.Items.Add(new Separator());
             _appMenu.Items.Add(Item("Einstellungen …", ((App)Application.Current).OpenSettings, "Strg+,"));
             _appMenu.Items.Add(new Separator());
@@ -237,8 +236,8 @@ public partial class MenuBarWindow : ShellWindow
     private void UpdateClock()
     {
         var now = DateTime.Now;
-        ClockText.Text = $"{Days[(int)now.DayOfWeek]} {now.Day}. {Months[now.Month - 1]}  {now:HH:mm}";
-        ClockButton.ToolTip = now.ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+        ClockText.Text = Loc.T(Loc.English ? $"{Days[(int)now.DayOfWeek]} {now.Day} {Months[now.Month - 1]}  {now:HH:mm}" : $"{Days[(int)now.DayOfWeek]} {now.Day}. {Months[now.Month - 1]}  {now:HH:mm}");
+        ClockButton.ToolTip = Loc.T(now.ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE")));
         // Genau zum Minutenwechsel wieder aufwachen – kein Dauer-Timer.
         _clock.Interval = TimeSpan.FromMilliseconds(60_000 - (now.Second * 1000 + now.Millisecond) + 20);
         _clock.Start();

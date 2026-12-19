@@ -98,6 +98,13 @@ public static class WindowStyles
         Native.SetWindowLongPtr(hwnd, GWL_EXSTYLE, (nint)ex);
     }
 
+    /// <summary>Mausklicks gehen durch das Fenster hindurch (z. B. für das Bild beim Ziehen).</summary>
+    public static void SetClickThrough(nint hwnd)
+    {
+        long ex = Native.GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+        Native.SetWindowLongPtr(hwnd, GWL_EXSTYLE, (nint)(ex | 0x20 /* WS_EX_TRANSPARENT */ | 0x80000 /* WS_EX_LAYERED */));
+    }
+
     public static void SetNoActivate(nint hwnd, bool noActivate)
     {
         long ex = Native.GetWindowLongPtr(hwnd, GWL_EXSTYLE);

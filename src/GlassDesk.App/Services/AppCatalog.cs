@@ -47,7 +47,35 @@ public static class AppCatalog
             }
         }
         catch (Exception ex) { Log.Warn("Angeheftete Apps nicht lesbar", ex); }
+        foreach (var id in StorePins())
+            if (!list.Contains(@"shell:AppsFolder\" + id, StringComparer.OrdinalIgnoreCase)) list.Add(@"shell:AppsFolder\" + id);
         return list;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex AppUserModelId =
+        new(@"[A-Za-z0-9][A-Za-z0-9.\-]*_[a-z0-9]{13}![A-Za-z0-9][A-Za-z0-9.\-_]*", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Store-Apps (z. B. aus dem Microsoft Store installierte Programme) haben keine Verknüpfung im Pin-Ordner.
+    /// Windows merkt sie sich in der Taskleisten-Liste unter HKCU; daraus werden nur die App-Kennungen gelesen.
+    /// </summary>
+    private static List<string> StorePins()
+    {
+        var ids = new List<string>();
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband");
+            if (key?.GetValue("Favorites") is not byte[] data) return ids;
+            foreach (int offset in new[] { 0, 1 })
+            {
+                if (data.Length <= offset + 1) continue;
+                var text = System.Text.Encoding.Unicode.GetString(data, offset, (data.Length - offset) & ~1);
+                foreach (System.Text.RegularExpressions.Match m in AppUserModelId.Matches(text))
+                    if (!ids.Contains(m.Value, StringComparer.OrdinalIgnoreCase) && !m.Value.Contains("immersivecontrolpanel", StringComparison.OrdinalIgnoreCase)) ids.Add(m.Value);
+            }
+        }
+        catch (Exception ex) { Log.Warn("Store-Pins nicht lesbar", ex); }
+        return ids;
     }
 
     public static List<string> DefaultPinned()

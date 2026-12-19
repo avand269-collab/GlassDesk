@@ -70,7 +70,7 @@ public sealed class DesktopOptionsWindow : GlassWindow
 
     private DesktopOptionsWindow()
     {
-        Title = "Schreibtisch";
+        Title = Loc.T("Schreibtisch");
         Width = 390; SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         TitleBarHeight = 44;
@@ -180,7 +180,7 @@ public sealed class WidgetGalleryWindow : GlassWindow
     private WidgetGalleryWindow(DesktopWindow desktop)
     {
         _desktop = desktop;
-        Title = "Widgets";
+        Title = Loc.T("Widgets");
         Width = 860; Height = 340;
         ResizeMode = ResizeMode.NoResize;
         Topmost = true;

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -108,6 +108,27 @@ public class GlassWindow : Window
     /// <summary>"Zoomen" (maximieren) füllt genau den freien Bereich zwischen Menüleiste und Dock.</summary>
     private nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
+        const int WM_NCHITTEST = 0x0084;
+        // Die runden Ecken schneiden den Bereich ab, in dem Windows "Ecke ziehen" erkennt.
+        // Deshalb erkennen wir die Ecken selbst – großzügig, wie auf dem Mac.
+        if (msg == WM_NCHITTEST && WindowState == WindowState.Normal
+            && ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip
+            && Win.GetWindowRect(hwnd, out var wr))
+        {
+            int x = unchecked((short)(long)lParam), y = unchecked((short)((long)lParam >> 16));
+            double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            int grab = (int)(Math.Max(16, WindowCornerRadius.BottomRight * 0.75) * scale);
+            bool left = x < wr.Left + grab, right = x >= wr.Right - grab, top = y < wr.Top + grab, bottom = y >= wr.Bottom - grab;
+            int hit = (bottom, right, left, top) switch
+            {
+                (true, true, _, _) => 17,  // HTBOTTOMRIGHT
+                (true, _, true, _) => 16,  // HTBOTTOMLEFT
+                (_, true, _, true) => 14,  // HTTOPRIGHT
+                (_, _, true, true) => 13,  // HTTOPLEFT
+                _ => 0,
+            };
+            if (hit != 0 && x >= wr.Left && x < wr.Right && y >= wr.Top && y < wr.Bottom) { handled = true; return hit; }
+        }
         const int WM_GETMINMAXINFO = 0x0024;
         if (msg == WM_GETMINMAXINFO && Monitors.AreasFor(hwnd) is { } a)
         {

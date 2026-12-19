@@ -61,7 +61,7 @@ public sealed class NotificationCenterWindow : Window
 
     private NotificationCenterWindow(MonitorInfo monitor)
     {
-        Title = "Mitteilungszentrale";
+        Title = Loc.T("Mitteilungszentrale");
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;

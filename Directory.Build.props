@@ -4,10 +4,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.7.0</Version>
-    <InformationalVersion>0.7.0-beta</InformationalVersion>
+    <Version>0.7.1</Version>
+    <InformationalVersion>0.7.1-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <!-- Keine Ordnerpfade vom Entwickler-PC in Programmdateien und Debug-Infos -->
+    <!-- Reproduzierbare Builds -->
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildThisFileDirectory)=C:\GlassDesk\</PathMap>
     <Company>GlassDesk</Company>

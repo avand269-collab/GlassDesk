@@ -164,7 +164,7 @@ public static class IconArt
         dc.PushClip(shape);
         dc.DrawRectangle(V(C("#FFFF5A52"), C("#FFE8332A")), null, new Rect(r.X, r.Y, r.Width, r.Height * 0.27));
         dc.Pop();
-        var de = CultureInfo.GetCultureInfo("de-DE");
+        var de = Loc.Culture;
         var month = Text(day.ToString("MMM", de).TrimEnd('.').ToUpper(de), r.Width * 0.135, Brushes.White, FontWeights.Bold);
         dc.DrawText(month, new Point(r.X + (r.Width - month.Width) / 2, r.Y + r.Height * 0.135 - month.Height / 2));
         var number = Text(day.Day.ToString(de), r.Width * 0.5, B(C("#FF2B2B30")), FontWeights.Normal);

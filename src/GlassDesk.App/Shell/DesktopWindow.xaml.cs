@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -419,14 +419,30 @@ public partial class DesktopWindow : ShellWindow
         if (paths.Length == 0) return;
         var data = new DataObject(DataFormats.FileDrop, paths);
         data.SetData(DragFormat, true);
-        DragDrop.DoDragDrop((DependencyObject)sender, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
+        var sel = Selection;
+        DragGhost.Run((DependencyObject)sender, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
+            sel.Select(i => i.Icon).ToList(), sel.Count == 1 ? sel[0].Name : $"{sel.Count} Objekte", sel.Count);
     }
+
+    /// <summary>Ordner-Symbol unter der Maus, falls die gezogenen Dateien hineingelegt werden sollen.</summary>
+    private static FileItem? FolderUnder(DragEventArgs e, string[]? files)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is FrameworkElement { DataContext: FileItem { IsFolder: true } f })
+                return files is not null && files.Any(x => string.Equals(x.TrimEnd('\\'), f.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) ? null : f;
+        return null;
+    }
+
+    private static bool SameDrive(string a, string b) => string.Equals(Path.GetPathRoot(a), Path.GetPathRoot(b), StringComparison.OrdinalIgnoreCase);
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(WidgetDragFormat) ? DragDropEffects.Copy
-            : !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.None
-            : e.Data.GetDataPresent(DragFormat) ? DragDropEffects.Move : DragDropEffects.Move | DragDropEffects.Copy;
+        var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+        if (e.Data.GetDataPresent(WidgetDragFormat)) e.Effects = DragDropEffects.Copy;
+        else if (files is null || files.Length == 0) e.Effects = DragDropEffects.None;
+        else if (FolderUnder(e, files) is { } folder)
+            e.Effects = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !SameDrive(files[0], folder.Path) ? DragDropEffects.Copy : DragDropEffects.Move;
+        else e.Effects = e.Data.GetDataPresent(DragFormat) ? DragDropEffects.Move : DragDropEffects.Move | DragDropEffects.Copy;
         e.Handled = true;
     }
 
@@ -440,6 +456,14 @@ public partial class DesktopWindow : ShellWindow
         }
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         e.Handled = true;
+        if (FolderUnder(e, files) is { } folder)
+        {
+            // Auf einen Ordner gezogen: wirklich hineinlegen
+            bool move = SameDrive(files[0], folder.Path) && !e.KeyStates.HasFlag(DragDropKeyStates.ControlKey);
+            FileOps.Transfer(files, folder.Path, move);
+            ReloadIcons();
+            return;
+        }
         if (e.Data.GetDataPresent(DragFormat))
         {
             // Symbol auf diesen Monitor verschieben – die Datei bleibt, wo sie ist
@@ -463,6 +487,11 @@ public partial class DesktopWindow : ShellWindow
         else if (ctrl && e.Key == Key.V) FileOps.Paste(UserDesktop);
         else if (sel.Count == 0) return;
         else if (e.Key == Key.Enter) foreach (var i in sel) ShellActions.OpenFile(i.Path);
+        else if (e.Key == Key.Space && sel.Count == 1 && sel[0].IsRealFile)
+        {
+            var list = _items.Where(i => i.IsRealFile).Select(i => i.Path).ToList();
+            GlassDesk.App.Windows.QuickLookWindow.Toggle(list, Math.Max(0, list.IndexOf(sel[0].Path)), null);
+        }
         else if (e.Key == Key.F2 && sel.Count == 1) sel[0].IsRenaming = true;
         else if (e.Key == Key.Delete) { if (FileOps.MoveToTrash(paths, null)) ReloadIcons(); }
         else if (ctrl && e.Key == Key.C) FileOps.CopyToClipboard(paths, cut: false);

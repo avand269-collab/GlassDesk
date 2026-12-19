@@ -120,7 +120,7 @@ public sealed class CalendarWidget : GlassPanel
     {
         var de = CultureInfo.GetCultureInfo("de-DE");
         _today = DateTime.Today;
-        _month.Text = _shown.ToString(_shown.Year == _today.Year ? "MMMM" : "MMM yyyy", de).ToUpper(de);
+        _month.Text = Loc.T(_shown.ToString(_shown.Year == _today.Year ? "MMMM" : "MMM yyyy", de).ToUpper(de));
         _grid.Children.Clear();
         foreach (var d in new[] { "M", "D", "M", "D", "F", "S", "S" })
             _grid.Children.Add(new TextBlock { Text = d, FontSize = 9, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0.6 });
@@ -177,7 +177,7 @@ public sealed class WorldClockWidget : GlassPanel
             clock.Ticked += () =>
             {
                 var hours = (int)Math.Round((TimeZoneInfo.ConvertTime(DateTime.Now, zone) - DateTime.Now).TotalHours);
-                offsetLabel.Text = hours == 0 ? "Heute" : $"{(hours > 0 ? "+" : "")}{hours} Std.";
+                offsetLabel.Text = Loc.T(hours == 0 ? "Heute" : $"{(hours > 0 ? "+" : "")}{hours} Std.");
             };
             grid.Children.Add(new StackPanel
             {

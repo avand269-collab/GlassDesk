@@ -75,8 +75,18 @@ public sealed class FeatureSettings
     public bool SleepInFullscreen { get; set; } = true;
     /// <summary>Nicht benötigte Daten nach kurzer Zeit freigeben.</summary>
     public bool ReleaseIdleMemory { get; set; } = true;
+    /// <summary>Speicher-Modus: Auto (nach RAM-Größe), Leistung, Ausgewogen oder Sparsam.</summary>
+    public string MemoryMode { get; set; } = "Auto";
     /// <summary>Mac-Fensterknöpfe links an anderen Programmen (nur bei normaler Windows-Titelleiste).</summary>
     public bool MacButtonsOnApps { get; set; } = true;
+    /// <summary>Karte mit Akkustand zeigen, wenn ein AirPods-Case in der Nähe geöffnet wird.</summary>
+    public bool AirPodsPopup { get; set; } = true;
+    /// <summary>Gekoppelte AirPods beim Öffnen des Case gleich verbinden – wie am iPhone.</summary>
+    public bool AirPodsAutoConnect { get; set; } = true;
+    /// <summary>Zweites Ausgabegerät für „Ton teilen“ (Windows-Geräte-ID).</summary>
+    public string? AudioShareDevice { get; set; }
+    /// <summary>Verzögerung des zweiten Geräts in Millisekunden, damit beide gleichzeitig klingen.</summary>
+    public int AudioShareDelayMs { get; set; } = 150;
     /// <summary>Programme nicht hinter die Menüleiste rutschen lassen.</summary>
     public bool KeepWindowsBelowMenuBar { get; set; } = true;
 }
@@ -162,6 +172,8 @@ public sealed class AppearanceSettings
     public bool LiquidGlass { get; set; } = true;
     /// <summary>Stärke von Lichtbrechung und Glanz (0,3 bis 1,5).</summary>
     public double LiquidStrength { get; set; } = 1.0;
+    /// <summary>Sprache der Oberfläche: Auto (wie Windows), de oder en.</summary>
+    public string Language { get; set; } = "Auto";
 }
 
 public static class SettingsStore
