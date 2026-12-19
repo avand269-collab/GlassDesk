@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -68,6 +68,14 @@ public sealed class AirPodsWindow : GlassWindow
         AirPodsService.Updated += OnUpdated;
         Closed += (_, _) => { AirPodsService.Updated -= OnUpdated; _idle.Stop(); if (_open == this) _open = null; };
         Render();
+    }
+
+    /// <summary>Schließt die Karte (Deckel zu). true, wenn eine offen war.</summary>
+    public static bool CloseOpen()
+    {
+        if (_open is not { } w || (DateTime.UtcNow - w._openedAt).TotalSeconds < 2) return false;
+        w.Dismiss();
+        return true;
     }
 
     /// <summary>Zeigt die Karte (oder aktualisiert eine offene).</summary>

@@ -87,6 +87,8 @@ public sealed class DockWindow : ShellWindow
 
     private double _hover, _hoverTarget, _mouseX = double.NaN;
     private bool _animating, _inside, _trashFull;
+    private DockItemView? _pressItem, _dragItem;
+    private Point _pressPos;
     private TimeSpan _lastFrame;
 
     private static DockSettings S => App.Settings.Dock;
@@ -132,6 +134,9 @@ public sealed class DockWindow : ShellWindow
         Content = _canvas;
 
         MouseEnter += (_, _) => RefreshTrashState();
+        MouseMove += (_, e) => DragMove(e);
+        PreviewMouseLeftButtonUp += (_, e) => { _pressItem = null; if (_dragItem is not null) { EndDrag(); e.Handled = true; } };
+        LostMouseCapture += (_, _) => { if (_dragItem is not null) EndDrag(); };
         MouseMove += (_, e) => { _mouseX = e.GetPosition(_canvas).X; _inside = true; _hoverTarget = 1; if (!S.Magnification) _hover = 1; StartAnimation(); Layout(); };
         MouseLeave += (_, _) => { _inside = false; _hoverTarget = 0; StartAnimation(); Layout(); };
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); OpenPreview(); };
@@ -226,6 +231,8 @@ public sealed class DockWindow : ShellWindow
         foreach (var g in runningIds)
             if (!apps.Any(a => string.Equals(a.AppId, g.Key, StringComparison.OrdinalIgnoreCase))) apps.Add(AppCatalog.FromAppId(g.Key, g.First().Title));
 
+        ApplyOrder(apps);
+
         var minimized = windows.Where(w => w.IsMinimized).Take(6).ToList();
         var signature = string.Join("|", apps.Select(a => a.Id)) + "#" + string.Join(",", minimized.Select(m => m.Hwnd));
         if (!force && signature == _signature && _items.Count > 0) { UpdateDots(); return; }
@@ -281,9 +288,63 @@ public sealed class DockWindow : ShellWindow
         _canvas.Children.Add(view);
         _canvas.Children.Add(view.Dot);
         view.MouseLeftButtonUp += Item_Click;
+        if (view.Kind == DockItemKind.App && view.App?.Id != AppCatalog.Finder)
+            view.PreviewMouseLeftButtonDown += (_, e) => { _pressItem = view; _pressPos = e.GetPosition(_canvas); };
         view.MouseRightButtonUp += Item_RightClick;
         if (view.Kind == DockItemKind.Separator)
             view.Children.Add(new Border { Width = 1, Margin = new Thickness(0, 8, 0, 8), Background = new SolidColorBrush(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF)) });
+    }
+
+    // ---------------- Umsortieren per Ziehen ----------------
+
+    /// <summary>Sortiert nach der gespeicherten Reihenfolge; Explore 26 bleibt vorne, neue Apps kommen ans Ende.</summary>
+    private static void ApplyOrder(List<DockApp> apps)
+    {
+        if (S.Order.Count == 0 || apps.Count < 2) return;
+        int Rank(DockApp a) { int i = S.Order.FindIndex(o => o.Equals(a.Id, StringComparison.OrdinalIgnoreCase)); return i < 0 ? int.MaxValue : i; }
+        var sorted = apps.Skip(1).Select((a, i) => (a, i)).OrderBy(t => Rank(t.a)).ThenBy(t => t.i).Select(t => t.a).ToList();
+        apps.RemoveRange(1, apps.Count - 1);
+        apps.AddRange(sorted);
+    }
+
+    private List<DockItemView> MovableItems() =>
+        _items.Where(i => i.Kind == DockItemKind.App && i.App is not null && i.App.Id != AppCatalog.Finder).ToList();
+
+    private void DragMove(MouseEventArgs e)
+    {
+        if (_pressItem is null || e.LeftButton != MouseButtonState.Pressed) return;
+        var p = e.GetPosition(_canvas);
+        if (_dragItem is null)
+        {
+            if (Math.Abs(p.X - _pressPos.X) < 8) return;
+            _dragItem = _pressItem;
+            _dragItem.Opacity = 0.55;
+            ClosePreview();
+            CaptureMouse();
+        }
+        var movable = MovableItems();
+        var others = movable.Where(i => !ReferenceEquals(i, _dragItem)).ToList();
+        int k = others.Count(o => o.X + o.Size / 2 < p.X);
+        others.Insert(k, _dragItem);
+        if (others.SequenceEqual(movable)) return;
+        // Die verschiebbaren Symbole liegen im Dock direkt hintereinander
+        int start = _items.IndexOf(movable[0]);
+        for (int i = 0; i < others.Count; i++) _items[start + i] = others[i];
+        Layout();
+    }
+
+    private void EndDrag()
+    {
+        var item = _dragItem;
+        _dragItem = null;
+        _pressItem = null;
+        if (item is null) return;
+        item.Opacity = 1;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        S.Order = MovableItems().Select(i => i.App!.Id).ToList();
+        _signature = "";
+        App.SaveSettings();
+        Rebuild();
     }
 
     private void LoadIcon(DockItemView view, DockApp app) =>

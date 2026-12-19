@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
@@ -99,7 +99,7 @@ public sealed class ShellHost : IDisposable
         if (Tracker.LastExternalForeground != 0) OnForegroundChanged(Tracker.LastExternalForeground, false);
         _visibilityTimer.Start();
         MemoryService.Start();
-        AirPodsService.CaseOpened += AirPodsWindow.ShowFor;
+        AirPodsService.CaseOpened += AirPodsWindow.ShowFor; AirPodsService.CloseCard = AirPodsWindow.CloseOpen;
         AirPodsService.Start();
         _shake.Update();
         _reminders = new CalendarReminders();
@@ -346,7 +346,7 @@ public sealed class ShellHost : IDisposable
         _assetsDebounce.Stop();
         MemoryService.Stop();
         AudioShare.Stop();
-        AirPodsService.CaseOpened -= AirPodsWindow.ShowFor;
+        AirPodsService.CaseOpened -= AirPodsWindow.ShowFor; AirPodsService.CloseCard = null;
         AirPodsService.Stop();
         _visibilityTimer.Stop();
         _rebuildDebounce.Stop();

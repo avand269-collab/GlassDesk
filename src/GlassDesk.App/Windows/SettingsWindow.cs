@@ -473,8 +473,19 @@ public sealed class SettingsWindow : GlassWindow
     {
         var f = App.Settings.Features;
         var outputs = AudioShare.Outputs();
+        Log.Info($"Ton teilen: {outputs.Count} Ausgabegerät(e) gefunden" + (AudioShare.ListError is { } le ? $" – {le}" : ""));
         var source = outputs.FirstOrDefault(o => o.IsDefault);
-        var others = outputs.Where(o => !o.IsDefault).ToList();
+        // Echte Kopfhörer zuerst, Monitor-Lautsprecher danach, virtuelle Geräte (Kabel, Stimmverzerrer …) ganz hinten
+        static int Score(AudioShare.Device d)
+        {
+            string n = d.Name;
+            bool Has(params string[] w) => w.Any(x => n.Contains(x, StringComparison.OrdinalIgnoreCase));
+            if (Has("Virtual", "VB-Audio", "CABLE", "Voicemod", "Dummy", "Steam Streaming", "Broadcast")) return -10;
+            if (Has("Headset", "Kopfhörer", "Headphone", "AirPods", "Buds")) return 5;
+            if (Has("AMD High Definition", "NVIDIA High Definition", "Intel(R) Display", "HDMI", "DisplayPort")) return -2;
+            return 0;
+        }
+        var others = outputs.Where(o => !o.IsDefault).OrderByDescending(Score).ToList();
         if (f.AudioShareDevice is null || others.All(o => o.Id != f.AudioShareDevice)) f.AudioShareDevice = others.FirstOrDefault()?.Id;
 
         var status = Value("");

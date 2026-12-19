@@ -33,7 +33,7 @@ Außerdem wichtig:
 ## Was drin ist
 
 - **Menüleiste** auf jedem Monitor: aktives Programm, Uhr, Kontrollzentrum, Mitteilungen
-- **Dock** mit angehefteten und laufenden Programmen, Papierkorb und Ordnern
+- **Dock** mit angehefteten und laufenden Programmen, Papierkorb und Ordnern – Symbole lassen sich per Ziehen umsortieren, in der Windows-Taskleiste angeheftete Store-Apps erscheinen mit
 - **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor
 - **Suche** (Alt + Leertaste) für Programme, Dateien, Rechnen und Einstellungen
 - **Insel** oben in der Mitte: Musik mit Cover, Lautstärke, Timer, Kalender-Erinnerungen
@@ -41,6 +41,7 @@ Außerdem wichtig:
 - **Quick Look**: Datei markieren, Leertaste drücken, Vorschau sehen (Bilder, Videos, PDFs, Texte)
 - **AirPods-Karte**: Case öffnen, Akku von links, rechts und Case sehen und mit einem Klick verbinden
 - **Speichermodus** (Auto, Leistung, Ausgewogen, Sparsam), damit es auch auf PCs mit 16 GB RAM rund läuft
+- **Ton teilen**: Ton gleichzeitig auf zwei Geräten hören, zum Beispiel AirPods und ein Headset für Gäste (Einstellungen → Ton)
 - **Einstellungen im Mac-Stil**, inklusive WLAN, Bluetooth, Helligkeit, Ton und einer Seite für Datenschutz
 - **Kalender**, **Widgets** auf dem Schreibtisch
 

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using GlassDesk.Core;
 using Microsoft.Win32.SafeHandles;
@@ -26,11 +26,12 @@ public static class AirPodsService
 {
     private const ushort AppleCompany = 0x004C;
     private const byte ProximityType = 0x07;
-    private const short NearbyRssi = -62;
+    private const short NearbyRssi = -72;
 
     private static BluetoothLEAdvertisementWatcher? _watcher;
     private static System.Windows.Threading.DispatcherTimer? _retry;
-    private static DateTime _lastStrong = DateTime.MinValue;
+    private static DateTime _lastStrong = DateTime.MinValue, _lastShown = DateTime.MinValue, _lastLog = DateTime.MinValue;
+    private static int _lastLid = -1;
 
     /// <summary>Neuester Stand der Kopfhörer in Reichweite (oder null).</summary>
     public static PodStatus? Current { get; private set; }
@@ -39,6 +40,8 @@ public static class AirPodsService
     public static event Action<PodStatus>? CaseOpened;
     /// <summary>Wird auf dem UI-Thread ausgelöst, wenn sich die Werte ändern.</summary>
     public static event Action<PodStatus>? Updated;
+    /// <summary>Schließt eine offene Karte, wenn der Deckel wieder zugeht; gibt true zurück, wenn eine offen war.</summary>
+    public static Func<bool>? CloseCard;
 
     public static bool Enabled => App.Settings.Features.AirPodsPopup;
 
@@ -93,19 +96,34 @@ public static class AirPodsService
             var bytes = new byte[md.Data.Length];
             using (var reader = global::Windows.Storage.Streams.DataReader.FromBuffer(md.Data)) reader.ReadBytes(bytes);
             if (Parse(bytes, args.RawSignalStrengthInDBm) is not { } status) continue;
-            Application.Current?.Dispatcher.BeginInvoke(() => Publish(status));
+            int lid = bytes.Length > 8 ? bytes[8] : -1;
+            Application.Current?.Dispatcher.BeginInvoke(() => Publish(status, lid));
             return;
         }
     }
 
-    private static void Publish(PodStatus status)
+    private static void Publish(PodStatus status, int lid)
     {
+        if ((status.Seen - _lastLog).TotalMinutes >= 2)
+        {
+            _lastLog = status.Seen;
+            Log.Info($"AirPods in der Nähe: {status.Model}, Signal {status.Rssi} dBm, Deckel {(status.LidOpen ? "offen" : "zu")}");
+        }
         bool fresh = (status.Seen - _lastStrong).TotalSeconds > 45;
+        bool lidChanged = _lastLid >= 0 && lid != _lastLid;
         _lastStrong = status.Seen;
+        _lastLid = lid;
         Current = status;
         Updated?.Invoke(status);
-        // Ein Case gilt als „gerade geöffnet“, wenn es länger still war und jetzt seinen eigenen Akku meldet
-        if (fresh && (status.Case.Percent is not null || status.IsHeadphone)) CaseOpened?.Invoke(status);
+        // „Gerade geöffnet“: der Deckelzähler hat sich geändert und der Deckel ist offen, oder das Case war länger still
+        // Deckel bewegt, während die Karte offen ist: das war das Zuklappen
+        if (lidChanged && CloseCard?.Invoke() == true) return;
+        bool opened = status.LidOpen && (lidChanged || fresh);
+        if (opened && (status.Case.Percent is not null || status.IsHeadphone) && (status.Seen - _lastShown).TotalSeconds > 8)
+        {
+            _lastShown = status.Seen;
+            CaseOpened?.Invoke(status);
+        }
     }
 
     /// <summary>

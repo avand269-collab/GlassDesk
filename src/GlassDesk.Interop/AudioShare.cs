@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace GlassDesk.Interop;
 
@@ -24,12 +24,30 @@ public static class AudioShare
     public static int DelayMs { get => _delayMs; set => _delayMs = Math.Clamp(value, 0, 600); }
 
     /// <summary>Alle aktiven Ausgabegeräte.</summary>
+    /// <summary>Fehler beim letzten Auflisten der Geräte (null = alles gut).</summary>
+    public static string? ListError { get; private set; }
+
     public static List<Device> Outputs()
+    {
+        // Die selbst deklarierten COM-Schnittstellen funktionieren nur im MTA – das Einstellungsfenster läuft im STA
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.MTA)
+        {
+            List<Device> result = new();
+            var t = new Thread(() => result = ReadOutputs()) { IsBackground = true };
+            t.SetApartmentState(ApartmentState.MTA);
+            t.Start();
+            t.Join(5000);
+            return result;
+        }
+        return ReadOutputs();
+    }
+
+    private static List<Device> ReadOutputs()
     {
         var list = new List<Device>();
         try
         {
-            var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            var en = CreateEnumerator();
             string? defaultId = null;
             if (en.GetDefaultAudioEndpoint(0, 1, out var def) == 0 && def is not null) { def.GetId(out defaultId); Marshal.ReleaseComObject(def); }
             if (en.EnumAudioEndpoints(0 /*eRender*/, 1 /*ACTIVE*/, out var col) != 0) return list;
@@ -42,8 +60,9 @@ public static class AudioShare
                 Marshal.ReleaseComObject(dev);
             }
             Marshal.ReleaseComObject(col);
+            ListError = null;
         }
-        catch (Exception) { }
+        catch (Exception ex) { ListError = ex.GetType().Name + ": " + ex.Message; }
         return list;
     }
 
@@ -73,7 +92,7 @@ public static class AudioShare
         nint format = 0;
         try
         {
-            var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+            var en = CreateEnumerator();
             Check(en.GetDefaultAudioEndpoint(0, 1, out var source), "Kein Standard-Ausgabegerät");
             source.GetId(out var sourceId);
             if (sourceId == targetId) throw new InvalidOperationException("Das zweite Gerät ist schon das Standardgerät.");
@@ -204,8 +223,10 @@ public static class AudioShare
 
     // ------------------------------------------------------------ Windows Core Audio (mmdeviceapi.h, audioclient.h)
 
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-    private class MMDeviceEnumeratorCom { }
+    // Ohne eigene ComImport-Klasse: die Lautstärke-Steuerung nutzt dieselbe CLSID, zwei solche Klassen vertragen sich nicht
+    private static readonly Guid EnumeratorClsid = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    private static IMMDeviceEnumerator CreateEnumerator() =>
+        (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClsid, throwOnError: true)!)!;
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator

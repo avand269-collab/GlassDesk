@@ -14,7 +14,7 @@ namespace GlassDesk.Setup;
 internal static class Program
 {
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\GlassDesk";
-    private const string Version = "0.7.1-beta";
+    private const string Version = "0.7.2-beta";
 
     [STAThread]
     private static int Main()

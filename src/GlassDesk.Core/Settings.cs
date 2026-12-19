@@ -142,6 +142,8 @@ public sealed class DockSettings
     public List<string>? Pinned { get; set; }
     /// <summary>In Windows angeheftete Apps, die im Dock ausgeblendet wurden (Windows selbst bleibt unverändert).</summary>
     public List<string> HiddenWindowsPins { get; set; } = new();
+    /// <summary>Eigene Reihenfolge der Dock-Symbole (per Ziehen festgelegt).</summary>
+    public List<string> Order { get; set; } = new();
 }
 
 public sealed class ShellSettings
