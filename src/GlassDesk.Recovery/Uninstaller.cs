@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using GlassDesk.Core;
@@ -44,18 +44,23 @@ internal static class Uninstaller
         string? folder = Registry.CurrentUser.OpenSubKey(UninstallKey)?.GetValue("InstallLocation") as string;
         try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); } catch (Exception) { }
 
-        // 4. Programmordner löschen. Dieses Programm läuft selbst aus dem Ordner, deshalb wird er erst
-        //    gelöscht, nachdem es sich beendet hat. Nur der eigene GlassDesk-Ordner, sonst nichts.
+        // 4. Programmordner leeren. Dieses Programm läuft selbst aus dem Ordner, deshalb erst, nachdem es
+        //    sich beendet hat. Nur der eigene GlassDesk-Ordner – und die Einstellungsdatei bleibt stehen,
+        //    damit nach einer neuen Installation alles wieder wie vorher eingestellt ist.
         string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GlassDesk");
         folder ??= AppContext.BaseDirectory.TrimEnd('\\');
         if (string.Equals(Path.GetFullPath(folder).TrimEnd('\\'), expected, StringComparison.OrdinalIgnoreCase))
         {
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 2 /nobreak >nul & rmdir /s /q \"{expected}\"")
+            string keep = AppPaths.KeptSettingsName;
+            string cmd = File.Exists(Path.Combine(expected, keep))
+                ? $"/c timeout /t 2 /nobreak >nul & (for /d %d in (\"{expected}\\*\") do @rmdir /s /q \"%d\") & (for %f in (\"{expected}\\*\") do @if /i not \"%~nxf\"==\"{keep}\" del /f /q \"%f\")"
+                : $"/c timeout /t 2 /nobreak >nul & rmdir /s /q \"{expected}\"";
+            Process.Start(new ProcessStartInfo("cmd.exe", cmd)
             { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
         }
 
-        MessageBox.Show(en ? "GlassDesk has been removed. Windows is back to its original state."
-                           : "GlassDesk wurde entfernt. Windows ist wieder im Originalzustand.", "GlassDesk");
+        MessageBox.Show(en ? "GlassDesk has been removed. Windows is back to its original state.\n\nYour settings were kept (Einstellungen.json in the program folder) – after reinstalling, everything is set up as before."
+                           : "GlassDesk wurde entfernt. Windows ist wieder im Originalzustand.\n\nDeine Einstellungen bleiben erhalten (Einstellungen.json im Programmordner) – nach einer neuen Installation ist alles wieder wie vorher.", "GlassDesk");
         return 0;
     }
 }

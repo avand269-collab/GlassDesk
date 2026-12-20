@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -45,7 +45,7 @@ public sealed class FileItem : INotifyPropertyChanged
     private long? _folderBytes;
     /// <summary>Größe eines Ordners, sobald sie im Hintergrund ausgerechnet ist.</summary>
     public long? FolderBytes { get => _folderBytes; set { _folderBytes = value; Raise(nameof(SizeText)); } }
-    public string SizeText => IsFolder ? (_folderBytes is { } b ? FormatSize(b) : "--") : !IsRealFile ? "--" : FormatSize(Size);
+    public string SizeText => IsDrive ? DriveText : IsFolder ? (_folderBytes is { } b ? FormatSize(b) : "--") : !IsRealFile ? "--" : FormatSize(Size);
     public string ModifiedText => FormatDate(Modified);
     public string CreatedText => FormatDate(Created);
     public double Opacity => IsHidden ? 0.55 : 1.0;
@@ -82,7 +82,7 @@ public sealed class FileItem : INotifyPropertyChanged
                 };
                 _ = task.ContinueWith(t =>
                 {
-                    if (t.Status == TaskStatus.RanToCompletion) dispatcher.BeginInvoke(() => { _icon = t.Result; Raise(nameof(Icon)); });
+                    if (t.Status == TaskStatus.RanToCompletion) dispatcher.BeginInvoke(() => { _icon = t.Result; Raise(nameof(Icon)); }, System.Windows.Threading.DispatcherPriority.Background);
                 }, TaskScheduler.Default);
             }
             return _icon;

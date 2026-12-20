@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.Json;
 using GlassDesk.App.Finder;
 using GlassDesk.App.Services;
@@ -20,6 +20,9 @@ public static class Program
     public static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+        // Tests schreiben nie in die echten Einstellungen
+        GlassDesk.Core.SettingsStore.ReadOnly = true;
+        GlassDesk.App.App.DisableSaving = true;
         Console.WriteLine("GlassDesk-Selbsttest\n");
 
         Group("Bildorientierung der Windows-Vorschau", () =>
@@ -72,6 +75,14 @@ public static class Program
         Group("Übersetzung", () =>
         {
             Eq(Loc.T("Papierkorb"), "Papierkorb"); // Deutsch ist der Standard, solange nicht umgestellt
+        });
+
+        Group("Namen der Hintergrundbilder", () =>
+        {
+            Eq(WallpaperService.DisplayName(@"C:\x\STANDARTmacos-tahoe-beach-6016x3384-24081.jpg"), "Tahoe Beach");
+            Eq(WallpaperService.DisplayName(@"C:\x\macos-sequoia-forest-3840x2160-24082.jpg"), "Sequoia Forest");
+            Eq(WallpaperService.DisplayName(@"C:\x\macos-27-golden-4096x2160-27635.jpg"), "Golden");
+            Eq(WallpaperService.DisplayName(@"C:\x\Mein Bild.png"), "Mein Bild");
         });
 
         Group("Größenangaben wie auf dem Mac (1 kB = 1000 Byte)", () =>

@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
@@ -12,5 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\artifacts\installer-work\app.zip" LogicalName="app.zip" />
+    <EmbeddedResource Include="..\..\legal\Nutzungsbedingungen.txt" LogicalName="Nutzungsbedingungen.txt" />
+    <EmbeddedResource Include="..\..\legal\Terms.txt" LogicalName="Terms.txt" />
   </ItemGroup>
 </Project>

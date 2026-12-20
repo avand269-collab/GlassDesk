@@ -59,6 +59,9 @@ internal sealed class DockItemView : Grid
 /// </summary>
 public sealed class DockWindow : ShellWindow
 {
+    /// <summary>Datenformat, mit dem Explore 26 Programme ins Dock zieht.</summary>
+    public const string AppDragFormat = "GlassDesk.Apps";
+
     private const double Gap = 4, Pad = 6, BottomMargin = 6, LabelSpace = 44;
     /// <summary>Obergrenze der Vergrößerung: ein Symbol wird höchstens 1,5-mal so groß.</summary>
     public const double MaxMagnification = 1.5;
@@ -141,6 +144,17 @@ public sealed class DockWindow : ShellWindow
         MouseLeave += (_, _) => { _inside = false; _hoverTarget = 0; StartAnimation(); Layout(); };
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); OpenPreview(); };
         _previewHide.Tick += (_, _) => { _previewHide.Stop(); ClosePreview(); };
+
+        // Apps, Verknüpfungen, Programme und Ordner ins Dock ziehen = anheften
+        AllowDrop = true;
+        DragOver += (_, e) => { e.Effects = DropPaths(e.Data).Count > 0 ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; };
+        Drop += (_, e) =>
+        {
+            var paths = DropPaths(e.Data);
+            if (paths.Count == 0) return;
+            PinToDock(paths);
+            e.Handled = true;
+        };
 
         _host.Tracker.WindowsChanged += Rebuild;
         Finder.FinderWindow.WindowsChanged += Rebuild;
@@ -605,7 +619,26 @@ public sealed class DockWindow : ShellWindow
                 menu.Items.Add(Item("Task beenden", () => ForceQuit(targets.Select(t => t.Hwnd))));
             }
         }
+        // Immer da: neue App ins Dock holen
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("App zum Dock hinzufügen …", () => AppPickerWindow.ShowPicker(forDock: true)));
         menu.IsOpen = true;
+    }
+
+    /// <summary>Eine App (Pfad, Verknüpfung oder shell:AppsFolder\…) dauerhaft ins Dock legen.</summary>
+    public static void PinToDock(IEnumerable<string> targets)
+    {
+        var s = App.Settings.Dock;
+        s.Pinned ??= AppCatalog.DefaultPinned();
+        int added = 0;
+        foreach (var p in targets.Where(t => !string.IsNullOrWhiteSpace(t)))
+        {
+            s.HiddenWindowsPins.RemoveAll(h => h.Equals(p, StringComparison.OrdinalIgnoreCase));
+            if (!s.Pinned.Contains(p, StringComparer.OrdinalIgnoreCase)) { s.Pinned.Add(p); added++; }
+        }
+        App.SaveSettings();
+        ShellHost.Current?.RefreshDock();
+        Log.Info($"Ins Dock gelegt: {added} Eintrag/Einträge");
     }
 
     private static readonly string[] Protected = ["explorer", "csrss", "winlogon", "dwm", "lsass", "services", "smss", "wininit", "svchost", "sihost", "ctfmon"];
@@ -627,6 +660,19 @@ public sealed class DockWindow : ShellWindow
             }
             catch (Exception ex) { Log.Warn("Task konnte nicht beendet werden", ex); }
         }
+    }
+
+    private static List<string> DropPaths(IDataObject data)
+    {
+        if (data.GetDataPresent(AppDragFormat) && data.GetData(AppDragFormat) is string apps)
+            return apps.Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            var real = files.Where(f => File.Exists(f) || Directory.Exists(f)).ToList();
+            if (real.Count > 0) return real;
+        }
+        // Aus dem Startmenü gezogene Apps kommen nicht als Datei, sondern als Shell-Objekt
+        return ShellDrop.Targets(data);
     }
 
     private void TogglePin(DockApp app)

@@ -1,0 +1,35 @@
+Nutzungsbedingungen für GlassDesk
+Fassung 1 · Stand Dezember 2026
+
+1. Geltung
+Diese Bedingungen gelten für jede Installation und Nutzung von GlassDesk (Programm, Setup, Wiederherstellung und Quellcode). Wer GlassDesk installiert oder startet, muss ihnen vorher zustimmen. Ohne Zustimmung lässt sich GlassDesk weder installieren noch starten.
+
+2. Urheber und Lizenz
+GlassDesk ist urheberrechtlich geschützt. © 2026 Avand. Alle Rechte, die nicht ausdrücklich eingeräumt werden, bleiben beim Urheber.
+Die Nutzung richtet sich nach der PolyForm Noncommercial License 1.0.0 (Datei LICENSE). Diese Bedingungen ergänzen die Lizenz; bei Widersprüchen gilt die Lizenz.
+
+3. Was erlaubt ist
+- GlassDesk kostenlos privat und für andere nicht-kommerzielle Zwecke nutzen.
+- Den Quellcode für nicht-kommerzielle Zwecke ansehen, ändern und weitergeben – nur mit dem unveränderten Copyright-Hinweis „Copyright (c) 2026 Avand“ und einem Hinweis auf das Original.
+
+4. Was nicht erlaubt ist
+- GlassDesk oder darauf aufbauende Software verkaufen, vermieten oder in kostenpflichtige Produkte, Abos oder Dienste einbauen.
+- GlassDesk oder Teile davon als eigenes Werk ausgeben, unter anderem Namen veröffentlichen oder den Urheber verschweigen.
+- Copyright-Hinweise, Lizenztexte oder diese Bedingungen entfernen oder verändern.
+- GlassDesk mit Schadsoftware, Werbung oder Datensammlung verbunden weitergeben.
+- Jede kommerzielle Nutzung ohne vorherige schriftliche Erlaubnis des Urhebers.
+
+5. Folgen eines Verstoßes
+Bei einem Verstoß endet das Nutzungsrecht sofort. Der Urheber kann seine Rechte nach dem Urheberrechtsgesetz geltend machen, insbesondere Unterlassung, Beseitigung, Auskunft und Schadensersatz (§§ 97 ff. UrhG). Die Zustimmung zu diesen Bedingungen wird beim Installieren mit Datum gespeichert.
+
+6. Beta-Version und Haftung
+GlassDesk ist eine unentgeltliche Beta-Version ohne Gewährleistung. Der Urheber haftet nur für Vorsatz und grobe Fahrlässigkeit. Die Haftung für die Verletzung von Leben, Körper oder Gesundheit und nach dem Produkthaftungsgesetz bleibt unberührt. Vor größeren Änderungen am System sollte eine Sicherung angelegt werden.
+
+7. Datenschutz
+GlassDesk sendet keine persönlichen Daten an den Urheber. Einstellungen und Protokolle bleiben auf dem eigenen PC. Das optionale Wetter-Widget fragt Wetterdaten bei Open-Meteo ab.
+
+8. Marken
+GlassDesk steht in keiner Verbindung zu Apple Inc. oder Microsoft. Apple, macOS und weitere Namen sind Marken von Apple Inc.; Windows ist eine Marke von Microsoft. Sie werden nur beschreibend verwendet.
+
+9. Schlussbestimmungen
+Es gilt deutsches Recht unter Ausschluss des UN-Kaufrechts. Zwingende Verbraucherschutzvorschriften des Landes, in dem eine Verbraucherin oder ein Verbraucher wohnt, bleiben unberührt. Ist eine Bestimmung unwirksam, bleiben die übrigen wirksam.

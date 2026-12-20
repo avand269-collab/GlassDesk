@@ -4,8 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.7.2</Version>
-    <InformationalVersion>0.7.2-beta</InformationalVersion>
+    <Version>0.7.3</Version>
+    <InformationalVersion>0.7.3-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Reproduzierbare Builds -->
     <Deterministic>true</Deterministic>

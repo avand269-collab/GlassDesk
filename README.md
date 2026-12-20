@@ -33,16 +33,20 @@ Außerdem wichtig:
 ## Was drin ist
 
 - **Menüleiste** auf jedem Monitor: aktives Programm, Uhr, Kontrollzentrum, Mitteilungen
-- **Dock** mit angehefteten und laufenden Programmen, Papierkorb und Ordnern – Symbole lassen sich per Ziehen umsortieren, in der Windows-Taskleiste angeheftete Store-Apps erscheinen mit
-- **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor
+- **Dock** mit angehefteten und laufenden Programmen, Papierkorb und Ordnern – Symbole lassen sich per Ziehen umsortieren, in der Windows-Taskleiste angeheftete Store-Apps erscheinen mit. Apps hinzufügen per Rechtsklick → „App zum Dock hinzufügen …“ oder per Ziehen aus Explorer, Explore 26 und Startmenü
+- **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor, Speicherbalken für Laufwerke, Umbenennen per Klick, neue Dokumente, Sortierung „Hinzugefügt“ und ein Informationen-Fenster im Mac-Stil
 - **Suche** (Alt + Leertaste) für Programme, Dateien, Rechnen und Einstellungen
-- **Insel** oben in der Mitte: Musik mit Cover, Lautstärke, Timer, Kalender-Erinnerungen
+- **Insel** oben in der Mitte: Musik mit Cover, Spulen, Lautstärke, Wechsel zwischen mehreren Apps mit Medien, Schnellaktionen, eine Ablage für Dateien, Timer und Kalender-Erinnerungen
 - **Fenster rutschen nicht hinter die Menüleiste**
-- **Quick Look**: Datei markieren, Leertaste drücken, Vorschau sehen (Bilder, Videos, PDFs, Texte)
+- **Quick Look**: Datei markieren, Leertaste drücken, Vorschau sehen (Bilder, Videos mit Zeitleiste, Musik, PDFs, Texte)
+- **Wallpaper Engine** als Hintergrund-Quelle (Einstellungen → Hintergrundbilder): GlassDesk liegt dann über dem bewegten Hintergrund. Auf Wunsch wird das Bild vom Hauptmonitor auch als Windows-Sperrbildschirm gesetzt (Standbild, das alte Bild wird gesichert)
+- **Mit Windows starten** (Einstellungen → Anmeldung, nur wenn du es einschaltest) mit sicherem Start: Nach zwei fehlgeschlagenen Starts oder im abgesicherten Modus von Windows bleibt GlassDesk aus
+- **Laptop-Modus** mit Akkuanzeige in der Menüleiste – das Setup fragt, ob es ein PC oder ein Laptop ist
 - **AirPods-Karte**: Case öffnen, Akku von links, rechts und Case sehen und mit einem Klick verbinden
 - **Speichermodus** (Auto, Leistung, Ausgewogen, Sparsam), damit es auch auf PCs mit 16 GB RAM rund läuft
 - **Ton teilen**: Ton gleichzeitig auf zwei Geräten hören, zum Beispiel AirPods und ein Headset für Gäste (Einstellungen → Ton)
-- **Einstellungen im Mac-Stil**, inklusive WLAN, Bluetooth, Helligkeit, Ton und einer Seite für Datenschutz
+- **Einstellungen im Mac-Stil**, inklusive WLAN, Bluetooth, Helligkeit, Ton (mit Liste aller Ausgabegeräte) und einer Seite für Datenschutz
+- **Einstellungen bleiben erhalten**: Eine Kopie liegt als `Einstellungen.json` im Programmordner und bleibt auch beim Deinstallieren und Neuinstallieren. Zusätzlich gibt es tägliche Sicherungen, die sich unter Einstellungen → Allgemein wiederherstellen lassen
 - **Kalender**, **Widgets** auf dem Schreibtisch
 
 ### Tastenkürzel
@@ -60,11 +64,11 @@ Außerdem wichtig:
 
 1. **[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)** (x64) von Microsoft installieren, falls noch nicht vorhanden. Kostenlos.
 2. `GlassDesk-Setup-…-beta.exe` unter [Releases](../../releases) herunterladen und starten.
-3. Sprache für das Setup wählen (Deutsch oder English).
+3. Sprache wählen (Deutsch oder English), PC oder Laptop auswählen und die [Nutzungsbedingungen](legal/Nutzungsbedingungen.txt) annehmen. Ohne Zustimmung lässt sich GlassDesk weder installieren noch starten.
 
 Windows zeigt bei neuen Programmen ohne Signatur oft eine SmartScreen-Warnung. Das liegt daran, dass ich kein (teures) Zertifikat habe. Über „Weitere Informationen → Trotzdem ausführen“ geht es weiter. Warum einzelne Virenscanner anschlagen können und was das Setup genau macht, steht in **[docs/VirusTotal.md](docs/VirusTotal.md)**.
 
-**Deinstallieren:** Windows-Einstellungen → Apps → GlassDesk.
+**Deinstallieren:** Windows-Einstellungen → Apps → GlassDesk. Dabei bleibt nur `Einstellungen.json` im Programmordner liegen, damit deine Einstellungen nach einer Neuinstallation wieder da sind. Wer sie nicht mehr braucht, löscht den Ordner `%LocalAppData%\Programs\GlassDesk` von Hand.
 
 Die Oberfläche gibt es auf Deutsch und Englisch. Sie richtet sich nach der Windows-Sprache und lässt sich unter Einstellungen → Allgemein → Sprache umstellen.
 
@@ -84,7 +88,7 @@ Wer die Mac-Icons möchte, legt sie sich selbst auf den PC. Wie das geht und wie
 
 ## Datenschutz
 
-GlassDesk sendet keine Daten an mich oder irgendwen sonst, es gibt keine Statistiken und kein Konto. Einstellungen und Kalender liegen nur auf deinem PC (`%AppData%\GlassDesk`).
+GlassDesk sendet keine Daten an mich oder irgendwen sonst, es gibt keine Statistiken und kein Konto. Einstellungen und Kalender liegen nur auf deinem PC (`%AppData%\GlassDesk` und `Einstellungen.json` im Programmordner).
 Einzige Ausnahme: Wenn du im Wetter-Widget eine Stadt einträgst, fragt GlassDesk das Wetter bei [Open-Meteo](https://open-meteo.com) ab. Dabei werden der Stadtname und, wie bei jeder Internetverbindung, deine IP-Adresse übertragen.
 
 ## Selbst bauen
@@ -136,11 +140,13 @@ GlassDesk ist ein kostenloses Hobbyprojekt. Die Nutzung erfolgt auf eigene Veran
 - If nothing works anymore: start **"GlassDesk Recovery"** from the Start menu. It runs without GlassDesk and resets everything.
 - Hold **Shift** while GlassDesk starts for a safe start without the interface.
 
+New in 0.7.x: Wallpaper Engine as background source (optionally also as the Windows lock screen picture), opt-in start with Windows with a safe start, laptop mode with battery, adding apps to the dock from the Start menu, more Dynamic Island controls, and settings that survive a reinstall.
+
 GlassDesk does not replace the Windows shell, does not inject code into other programs, uses no keyboard hooks and no drivers, and needs no admin rights.
 
 ### Install
 
-Install the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64), then run `GlassDesk-Setup-…-beta.exe` from [Releases](../../releases). The setup and the interface are available in English and German (Settings → General → Language). If a virus scanner complains, see [docs/VirusTotal.md](docs/VirusTotal.md).
+Install the free [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64), then run `GlassDesk-Setup-…-beta.exe` from [Releases](../../releases). You have to accept the [terms of use](legal/Terms.txt); without that, GlassDesk neither installs nor starts. Uninstalling keeps only `Einstellungen.json` in the program folder, so your settings come back after a reinstall. The setup and the interface are available in English and German (Settings → General → Language). If a virus scanner complains, see [docs/VirusTotal.md](docs/VirusTotal.md).
 
 ### Icons
 

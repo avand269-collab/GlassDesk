@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Controls;
@@ -238,10 +238,24 @@ public partial class MenuBarWindow : ShellWindow
         var now = DateTime.Now;
         ClockText.Text = Loc.T(Loc.English ? $"{Days[(int)now.DayOfWeek]} {now.Day} {Months[now.Month - 1]}  {now:HH:mm}" : $"{Days[(int)now.DayOfWeek]} {now.Day}. {Months[now.Month - 1]}  {now:HH:mm}");
         ClockButton.ToolTip = Loc.T(now.ToString("dddd, d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE")));
+        UpdateBattery();
         // Genau zum Minutenwechsel wieder aufwachen – kein Dauer-Timer.
         _clock.Interval = TimeSpan.FromMilliseconds(60_000 - (now.Second * 1000 + now.Millisecond) + 20);
         _clock.Start();
     }
+
+    /// <summary>Akku nur auf dem Laptop – wird mit der Uhr einmal pro Minute aktualisiert.</summary>
+    private void UpdateBattery()
+    {
+        if (!App.IsLaptop || !PowerInfo.HasBattery) { BatteryButton.Visibility = Visibility.Collapsed; return; }
+        var (level, charging, left) = PowerInfo.Read();
+        BatteryButton.Visibility = Visibility.Visible;
+        BatteryText.Text = $"{level * 100:0} %";
+        BatteryGlyph.Text = PowerInfo.Glyph(level, charging);
+        BatteryButton.ToolTip = Loc.T(charging ? "Wird geladen" : left is { } t ? $"Noch etwa {(int)t.TotalHours}:{t.Minutes:00} h" : "Akkubetrieb");
+    }
+
+    private void Battery_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).OpenSettings("battery");
 
     private void OnNetworkChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(UpdateNetwork);
 

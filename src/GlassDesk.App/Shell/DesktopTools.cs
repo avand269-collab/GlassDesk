@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -101,11 +101,16 @@ public partial class AppPickerWindow : GlassWindow
 {
     private static AppPickerWindow? _open;
     private List<Finder.FileItem> _all = new();
+    /// <summary>true = die gewählte App kommt ins Dock, sonst auf den Schreibtisch.</summary>
+    private bool _forDock;
 
-    public static void ShowPicker()
+    public static void ShowPicker() => ShowPicker(forDock: false);
+
+    public static void ShowPicker(bool forDock)
     {
-        if (_open is not null) { _open.Activate(); return; }
-        _open = new AppPickerWindow();
+        if (_open is not null) { _open._forDock = forDock; _open.ApplyMode(); _open.Activate(); return; }
+        _open = new AppPickerWindow { _forDock = forDock };
+        _open.ApplyMode();
         _open.Closed += (_, _) => { _open = null; IconService.TrimFileIcons(); App.TrimMemory(); };
         _open.Show();
     }
@@ -124,6 +129,12 @@ public partial class AppPickerWindow : GlassWindow
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }
 
+    private void ApplyMode()
+    {
+        Heading.Text = Loc.T(_forDock ? "App zum Dock hinzufügen" : "App zum Schreibtisch hinzufügen");
+        Hint.Text = Loc.T(_forDock ? "Die App bleibt dauerhaft im Dock – entfernen per Rechtsklick." : "Es wird keine Datei angelegt. Das Symbol gibt es nur in GlassDesk.");
+    }
+
     private void Filter()
     {
         var q = Search.Text.Trim();
@@ -132,8 +143,9 @@ public partial class AppPickerWindow : GlassWindow
 
     private void Search_Changed(object sender, TextChangedEventArgs e) => Filter();
 
-    private static void Add(string target, string name)
+    private void Add(string target, string name)
     {
+        if (_forDock) { DockWindow.PinToDock([target]); return; }
         var apps = App.Settings.Desktop.AddedApps;
         if (!apps.Any(a => string.Equals(a.Target, target, StringComparison.OrdinalIgnoreCase)))
             apps.Add(new DesktopAppEntry { Target = target, Name = name });

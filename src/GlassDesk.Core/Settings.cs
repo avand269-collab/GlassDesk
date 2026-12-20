@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace GlassDesk.Core;
@@ -20,7 +20,7 @@ public enum GlassMaterial
 
 public sealed class AppSettings
 {
-    public int SchemaVersion { get; set; } = 4;
+    public int SchemaVersion { get; set; } = 5;
     public AppearanceSettings Appearance { get; set; } = new();
     public DesktopSettings Desktop { get; set; } = new();
     public DockSettings Dock { get; set; } = new();
@@ -29,6 +29,22 @@ public sealed class AppSettings
     public FeatureSettings Features { get; set; } = new();
     public FinderSettings Finder { get; set; } = new();
     public IslandSettings Island { get; set; } = new();
+    public StartupSettings Startup { get; set; } = new();
+    /// <summary>"PC" oder "Laptop" – leer heißt: aus dem Setup übernehmen bzw. am Akku erkennen.</summary>
+    public string DeviceType { get; set; } = "";
+}
+
+/// <summary>Start mit Windows. Alles ist aus, bis der Nutzer es in den Einstellungen einschaltet.</summary>
+public sealed class StartupSettings
+{
+    /// <summary>Mit Windows starten. null = alte Einstellungsdatei, wird aus dem Windows-Autostart übernommen.</summary>
+    public bool? StartWithWindows { get; set; }
+    /// <summary>Kein Start der Oberfläche im abgesicherten Modus von Windows oder nach fehlgeschlagenen Starts.</summary>
+    public bool SafeStart { get; set; } = true;
+    /// <summary>Wartezeit nach dem Anmelden, bevor GlassDesk etwas verändert (0 = sofort).</summary>
+    public int DelaySeconds { get; set; }
+    /// <summary>Wallpaper Engine vor GlassDesk starten, damit der Hintergrund gleich da ist.</summary>
+    public bool StartWallpaperEngine { get; set; }
 }
 
 /// <summary>Dynamic Island oben in der Bildschirmmitte.</summary>
@@ -110,6 +126,10 @@ public sealed class DesktopSettings
 {
     /// <summary>Leer = erstes Bild aus Assets\wallpapers, sonst das eingebaute Motiv.</summary>
     public string? WallpaperPath { get; set; }
+    /// <summary>"GlassDesk" = eigenes Bild, "WallpaperEngine" = bewegter Hintergrund von Wallpaper Engine scheint durch.</summary>
+    public string WallpaperSource { get; set; } = "GlassDesk";
+    /// <summary>Bild von Wallpaper Engine (Hauptmonitor) auch als Sperrbildschirm von Windows verwenden.</summary>
+    public bool LockScreenFromWallpaperEngine { get; set; }
     public bool ShowIcons { get; set; } = true;
     public bool ShowWidgets { get; set; } = true;
     public double IconSize { get; set; } = 48;
@@ -144,6 +164,8 @@ public sealed class DockSettings
     public List<string> HiddenWindowsPins { get; set; } = new();
     /// <summary>Eigene Reihenfolge der Dock-Symbole (per Ziehen festgelegt).</summary>
     public List<string> Order { get; set; } = new();
+    /// <summary>App-Symbole: "Original" (wie die App), "Angepasst" (Rand weg, eckige Kacheln abgerundet), "Kacheln" (alles auf macOS-Kacheln).</summary>
+    public string IconStyle { get; set; } = "Angepasst";
 }
 
 public sealed class ShellSettings
@@ -187,13 +209,86 @@ public static class SettingsStore
         Converters = { new JsonStringEnumConverter() },
     };
 
+    /// <summary>Tägliche Sicherungen der Einstellungen (eine Datei pro Tag, wird am selben Tag überschrieben).</summary>
+    public static string AutoBackupDir => Path.Combine(AppPaths.BackupDir, "einstellungen");
+
+    /// <summary>Für Tests und Werkzeuge: dann wird nie in die echte Einstellungsdatei geschrieben.</summary>
+    public static bool ReadOnly { get; set; }
+
     public static AppSettings Load()
     {
         var path = AppPaths.SettingsFile;
-        if (!File.Exists(path)) return new AppSettings();
+        // Ist die Kopie im Programmordner neuer (z. B. nach Neuinstallation oder auf einem frischen Konto), gilt sie
+        if (File.Exists(AppPaths.KeptSettingsFile) && TryRead(AppPaths.KeptSettingsFile) is { } kept
+            && (!File.Exists(path) || File.GetLastWriteTimeUtc(AppPaths.KeptSettingsFile) > File.GetLastWriteTimeUtc(path).AddSeconds(2)))
+        {
+            Log.Info($"Einstellungen aus dem Programmordner übernommen ({AppPaths.KeptSettingsName}).");
+            return Migrate(kept);
+        }
+        if (!File.Exists(path))
+        {
+            // Datei fehlt (z. B. versehentlich gelöscht): letzte Sicherung nehmen statt alles zurückzusetzen
+            if (LatestBackup() is { } backup && TryRead(backup) is { } restored)
+            {
+                Log.Warn($"Einstellungsdatei fehlte – Sicherung geladen: {Path.GetFileName(backup)}");
+                return Migrate(restored);
+            }
+            return new AppSettings();
+        }
         try
         {
             var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options) ?? new AppSettings();
+            return Migrate(loaded);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Einstellungen beschädigt – letzte Sicherung wird verwendet.", ex);
+            try { MoveToBackup(path, "settings-beschaedigt.json"); } catch (Exception e2) { Log.Error("Backup fehlgeschlagen", e2); }
+            if (LatestBackup() is { } backup && TryRead(backup) is { } restored) return Migrate(restored);
+            return new AppSettings();
+        }
+    }
+
+    private static AppSettings? TryRead(string file)
+    {
+        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Options); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Alle Sicherungen, neueste zuerst.</summary>
+    public static IReadOnlyList<string> Backups()
+    {
+        try { return Directory.Exists(AutoBackupDir) ? Directory.GetFiles(AutoBackupDir, "settings-*.json").OrderByDescending(f => f, StringComparer.Ordinal).ToList() : []; }
+        catch (Exception) { return []; }
+    }
+
+    private static string? LatestBackup() => Backups().FirstOrDefault();
+
+    /// <summary>Beim Start: heutige Sicherung anlegen bzw. auffrischen. Es wird nie eine Sicherung gelöscht.</summary>
+    public static void BackupNow()
+    {
+        if (ReadOnly) return;
+        try
+        {
+            if (!File.Exists(AppPaths.SettingsFile) || TryRead(AppPaths.SettingsFile) is null) return;
+            Directory.CreateDirectory(AutoBackupDir);
+            File.Copy(AppPaths.SettingsFile, Path.Combine(AutoBackupDir, $"settings-{DateTime.Now:yyyy-MM-dd}.json"), overwrite: true);
+        }
+        catch (Exception ex) { Log.Warn("Sicherung der Einstellungen fehlgeschlagen", ex); }
+    }
+
+    /// <summary>Eine Sicherung zurückholen (die aktuelle Datei wird vorher selbst gesichert).</summary>
+    public static AppSettings? Restore(string backup)
+    {
+        if (TryRead(backup) is not { } restored) return null;
+        try { if (File.Exists(AppPaths.SettingsFile)) File.Copy(AppPaths.SettingsFile, Path.Combine(AutoBackupDir, $"settings-{DateTime.Now:yyyy-MM-dd-HHmmss}-vor-wiederherstellung.json"), overwrite: true); }
+        catch (Exception) { }
+        return Migrate(restored);
+    }
+
+    private static AppSettings Migrate(AppSettings loaded)
+    {
+        {
             if (loaded.SchemaVersion < 2)
             {
                 loaded.Dock.Pinned = null; // Dock wird jetzt aus den Windows-Pins aufgebaut
@@ -209,18 +304,18 @@ public static class SettingsStore
                 if (loaded.Desktop.IconSize >= 64) loaded.Desktop.IconSize = 48; // Symbole waren zu groß
                 loaded.SchemaVersion = 4;
             }
+            if (loaded.SchemaVersion < 5)
+            {
+                if (loaded.Startup.DelaySeconds == 8) loaded.Startup.DelaySeconds = 0; // sofort starten statt 8 s warten
+                loaded.SchemaVersion = 5;
+            }
             return loaded;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Einstellungen beschädigt – Standardwerte werden verwendet.", ex);
-            try { MoveToBackup(path, "settings-beschaedigt.json"); } catch (Exception e2) { Log.Error("Backup fehlgeschlagen", e2); }
-            return new AppSettings();
         }
     }
 
     public static void Save(AppSettings settings)
     {
+        if (ReadOnly) return;
         try
         {
             Directory.CreateDirectory(AppPaths.RoamingDir);
@@ -239,6 +334,20 @@ public static class SettingsStore
         {
             Log.Error("Einstellungen konnten nicht gespeichert werden.", ex);
         }
+        SaveKeptCopy(settings);
+    }
+
+    /// <summary>Gleiche Einstellungen auch in den Programmordner schreiben (nur wenn GlassDesk installiert ist).</summary>
+    private static void SaveKeptCopy(AppSettings settings)
+    {
+        try
+        {
+            if (!Directory.Exists(AppPaths.InstallDir)) return;
+            var tmp = AppPaths.KeptSettingsFile + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(settings, Options));
+            File.Move(tmp, AppPaths.KeptSettingsFile, overwrite: true);
+        }
+        catch (Exception ex) { Log.Warn("Einstellungen im Programmordner nicht gespeichert", ex); }
     }
 
     /// <summary>Verschiebt eine Datei in einen Zeitstempel-Ordner unter backups (nie löschen).</summary>

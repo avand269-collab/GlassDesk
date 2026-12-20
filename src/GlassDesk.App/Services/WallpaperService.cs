@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -36,11 +36,29 @@ public static class WallpaperService
 
     public static string? ResolvePath(DesktopSettings s)
     {
+        // Wallpaper Engine: dessen Vorschaubild färbt die Glasflächen passend ein
+        if (s.WallpaperSource == "WallpaperEngine" && WallpaperEngine.IsRunning && WallpaperEngine.CurrentPreview is { } preview) return preview;
         if (!string.IsNullOrWhiteSpace(s.WallpaperPath) && File.Exists(s.WallpaperPath)) return s.WallpaperPath;
         var all = AvailableWallpapers().ToList();
         // Ein Bild mit "STANDARD" im Namen (auch "STANDART") gilt als Standardbild
         return all.FirstOrDefault(f => Path.GetFileName(f).StartsWith("STANDAR", StringComparison.OrdinalIgnoreCase))
             ?? all.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Lesbarer Name aus dem Dateinamen: ohne STANDARD-Markierung, Auflösung, Nummern und „macos“,
+    /// z. B. „STANDARTmacos-tahoe-beach-6016x3384-24081.jpg“ → „Tahoe Beach“. Die Datei selbst bleibt unverändert.
+    /// </summary>
+    public static string DisplayName(string file)
+    {
+        var raw = Path.GetFileNameWithoutExtension(file);
+        raw = System.Text.RegularExpressions.Regex.Replace(raw, "^STANDAR[DT]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var words = raw.Split(['-', '_', ' ', '.'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => !w.Equals("macos", StringComparison.OrdinalIgnoreCase) && !w.Equals("wallpaper", StringComparison.OrdinalIgnoreCase)
+                && !System.Text.RegularExpressions.Regex.IsMatch(w, @"^\d+(x\d+)?k?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            .Select(w => char.ToUpperInvariant(w[0]) + w[1..].ToLowerInvariant())
+            .ToList();
+        return words.Count > 0 ? string.Join(" ", words) : Path.GetFileNameWithoutExtension(file);
     }
 
     public static IEnumerable<string> AvailableWallpapers()

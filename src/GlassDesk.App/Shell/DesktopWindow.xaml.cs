@@ -43,6 +43,8 @@ public partial class DesktopWindow : ShellWindow
     public static string UserDesktop => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public static string PublicDesktop => Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
     public bool IsPrimaryDesktop => _isPrimary;
+    /// <summary>Hintergrund kommt von Wallpaper Engine (fest beim Erstellen des Fensters).</summary>
+    public bool Transparent { get; }
     private static DesktopSettings S => App.Settings.Desktop;
 
     public DesktopWindow(MonitorInfo monitor, bool isPrimary, double topInset, double bottomInset) : base(monitor)
@@ -50,6 +52,14 @@ public partial class DesktopWindow : ShellWindow
         _isPrimary = isPrimary;
         ApplyLayout();
         InitializeComponent();
+        // Wallpaper Engine: Fenster durchsichtig, damit der bewegte Hintergrund durchscheint.
+        // Fast unsichtbares Schwarz statt ganz durchsichtig – sonst gingen Klicks auf den Schreibtisch ins Leere.
+        Transparent = WallpaperEngine.Active;
+        if (Transparent)
+        {
+            AllowsTransparency = true;
+            Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+        }
         Icons.ItemsSource = _items;
         Icons.Margin = new Thickness(0, topInset + 8, 14, bottomInset + 8);
         WidgetHost.Margin = new Thickness(22, topInset + 14, 22, bottomInset + 8);
@@ -165,6 +175,7 @@ public partial class DesktopWindow : ShellWindow
     {
         var images = WallpaperService.Get(Monitor.Width, Monitor.Height);
         Wallpaper.Source = images.Sharp;
+        Wallpaper.Opacity = Transparent ? 0 : 1; // bleibt als Fläche für die Glaseffekte erhalten
         foreach (var panel in Panels(WidgetHost).Concat(Panels(SearchBarHost))) panel.BackdropImage = images.Glass;
     }
 
@@ -560,6 +571,15 @@ public partial class DesktopWindow : ShellWindow
             ReloadIcons();
             if (_items.FirstOrDefault(i => string.Equals(i.Path, created, StringComparison.OrdinalIgnoreCase)) is { } item) { item.IsSelected = true; item.IsRenaming = true; }
         }, "Strg+Shift+N"));
+        var create = new MenuItem { Header = "Neues Dokument" };
+        foreach (var t in NewFileTemplates.Available())
+            create.Items.Add(Item(t.Name, () =>
+            {
+                if (NewFileTemplates.Create(UserDesktop, t) is not { } created) return;
+                ReloadIcons();
+                if (_items.FirstOrDefault(i => string.Equals(i.Path, created, StringComparison.OrdinalIgnoreCase)) is { } item) { item.IsSelected = true; item.IsRenaming = true; }
+            }));
+        if (create.Items.Count > 0) m.Items.Add(create);
         m.Items.Add(Item("Einfügen", () => FileOps.Paste(UserDesktop), "Strg+V", FileOps.ClipboardHasFiles()));
         m.Items.Add(new Separator());
         m.Items.Add(Item("App hinzufügen …", AppPickerWindow.ShowPicker));
@@ -609,7 +629,7 @@ public partial class DesktopWindow : ShellWindow
         foreach (var file in WallpaperService.AvailableWallpapers().Take(30))
         {
             var f = file;
-            var mi = Item(Path.GetFileNameWithoutExtension(file), () => WallpaperService.SetWallpaper(f));
+            var mi = Item(WallpaperService.DisplayName(file), () => WallpaperService.SetWallpaper(f));
             mi.IsCheckable = true; mi.IsChecked = string.Equals(file, current, StringComparison.OrdinalIgnoreCase);
             parent.Items.Add(mi);
         }

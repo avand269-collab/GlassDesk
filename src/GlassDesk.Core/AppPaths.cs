@@ -1,4 +1,4 @@
-namespace GlassDesk.Core;
+﻿namespace GlassDesk.Core;
 
 /// <summary>Zentrale Pfade und Namen. Einstellungen liegen in %AppData%\GlassDesk,
 /// Logs in %LocalAppData%\GlassDesk\logs, eigene Assets in %UserProfile%\GlassDesk\Assets.</summary>
@@ -23,6 +23,19 @@ public static class AppPaths
     public static string SettingsFile => Path.Combine(RoamingDir, "settings.json");
     public static string SnapshotFile => Path.Combine(RoamingDir, "windows-original-state.json");
     public static string BackupDir => Path.Combine(RoamingDir, "backups");
+
+    /// <summary>Programmordner der Installation.</summary>
+    public static string InstallDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName);
+
+    /// <summary>Name der Einstellungsdatei im Programmordner – Setup und Deinstallation lassen sie stehen.</summary>
+    public const string KeptSettingsName = "Einstellungen.json";
+
+    /// <summary>
+    /// Zweite Kopie der Einstellungen im Programmordner. Sie bleibt beim Deinstallieren und
+    /// Neuinstallieren erhalten, damit danach alles wieder wie vorher eingestellt ist.
+    /// </summary>
+    public static string KeptSettingsFile => Path.Combine(InstallDir, KeptSettingsName);
 
     /// <summary>Hier legt der Benutzer eigene Icons, Hintergründe und Schriften ab.</summary>
     public static string UserAssetsDir =>

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using GlassDesk.Core;
@@ -60,7 +60,19 @@ public static class ShellActions
 
     public static void RevealInExplorer(string path) => RevealInFinder(path);
 
+    /// <summary>„Informationen“ im Mac-Stil; virtuelle Orte und Fehler fallen auf den Windows-Dialog zurück.</summary>
     public static void ShowProperties(string path)
+    {
+        if (File.Exists(path) || Directory.Exists(path))
+        {
+            try { Windows.InfoWindow.ShowFor(path); return; }
+            catch (Exception ex) { Log.Warn($"Informationen: {path}", ex); }
+        }
+        ShowWindowsProperties(path);
+    }
+
+    /// <summary>Der echte Eigenschaften-Dialog von Windows (Sicherheit, Freigabe, Details …).</summary>
+    public static void ShowWindowsProperties(string path)
     {
         var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive);
         nint hwnd = owner is null ? 0 : new System.Windows.Interop.WindowInteropHelper(owner).Handle;

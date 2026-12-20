@@ -1,0 +1,35 @@
+GlassDesk Terms of Use
+Version 1 · December 2026
+
+1. Scope
+These terms apply to every installation and use of GlassDesk (app, setup, recovery tool and source code). Anyone who installs or starts GlassDesk must accept them first. Without acceptance, GlassDesk can neither be installed nor started.
+
+2. Author and license
+GlassDesk is protected by copyright. © 2026 Avand. All rights not expressly granted remain with the author.
+Use is governed by the PolyForm Noncommercial License 1.0.0 (file LICENSE). These terms add to the license; if they conflict, the license prevails.
+
+3. What you may do
+- Use GlassDesk for free, privately and for other noncommercial purposes.
+- View, change and share the source code for noncommercial purposes – only with the unchanged notice "Copyright (c) 2026 Avand" and a reference to the original.
+
+4. What you may not do
+- Sell or rent GlassDesk or software based on it, or build it into paid products, subscriptions or services.
+- Present GlassDesk or parts of it as your own work, publish it under another name or conceal the author.
+- Remove or change copyright notices, license texts or these terms.
+- Distribute GlassDesk bundled with malware, advertising or data collection.
+- Any commercial use without the author's prior written permission.
+
+5. Breach
+If you break these terms, your right to use GlassDesk ends immediately. The author may enforce their rights under copyright law, in particular injunction, removal, information and damages (German Copyright Act, §§ 97 ff. UrhG). Acceptance of these terms is stored with a date during installation.
+
+6. Beta and liability
+GlassDesk is free beta software provided without warranty. The author is only liable for intent and gross negligence. Liability for injury to life, body or health and under product liability law is not affected. Back up your system before larger changes.
+
+7. Privacy
+GlassDesk sends no personal data to the author. Settings and logs stay on your PC. The optional weather widget requests weather data from Open-Meteo.
+
+8. Trademarks
+GlassDesk is not affiliated with Apple Inc. or Microsoft. Apple, macOS and other names are trademarks of Apple Inc.; Windows is a trademark of Microsoft. They are used descriptively only.
+
+9. Final provisions
+German law applies, excluding the UN Convention on Contracts for the International Sale of Goods. Mandatory consumer protection rules of the consumer's country of residence remain unaffected. If one provision is invalid, the others remain valid.

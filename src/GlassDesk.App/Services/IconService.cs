@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -16,6 +16,8 @@ namespace GlassDesk.App.Services;
 public static class IconService
 {
     private static readonly StaWorker Worker = new("GlassDesk.Icons");
+    /// <summary>Eigene Threads für Dateien (Fotos, Verknüpfungen …), damit große Ordner Dock und Menüs nicht ausbremsen.</summary>
+    private static readonly StaPool Files = new("GlassDesk.FileIcons", Math.Clamp(Environment.ProcessorCount / 2, 2, 4));
     private static readonly ConcurrentDictionary<string, Task<ImageSource?>> Cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, Task<ImageSource?>> FileCache = new(StringComparer.OrdinalIgnoreCase);
     private static Dictionary<string, string> _assets = new();
@@ -264,7 +266,7 @@ public static class IconService
         bool perFile = ext is ".lnk" or ".exe" or ".url" or ".appref-ms" || PhotoExtensions.Contains(ext) || ThumbExtensions.Contains(ext);
         if (!perFile) return Cache.GetOrAdd($"doc|{ext}", _ => Worker.Run<ImageSource?>(() => BuildDocument(path, ext)));
 
-        return FileCache.GetOrAdd($"{path}|{SafeWriteTime(path)}", _ => Worker.Run<ImageSource?>(() =>
+        return FileCache.GetOrAdd($"{path}|{SafeWriteTime(path)}", _ => Files.Run<ImageSource?>(() =>
         {
             try { return BuildFileIcon(path, ext); }
             catch (Exception ex) { Log.Warn($"Symbol nicht erzeugbar: {path}", ex); return BuildDocument(path, ext); }
@@ -296,7 +298,8 @@ public static class IconService
             if (FindAsset(baseName) is { } a && AssetIcon(a) is { } ai) return ai;
             return CleanShellIcon(path) ?? BuildDocument(path, ext);
         }
-        if (PhotoExtensions.Contains(ext) && LoadOriented(path, 128) is { } photo) return IconArt.Photo(photo);
+        // Nur-online-Dateien (OneDrive) nicht herunterladen, nur fürs Symbol: dann das Vorschaubild von Windows nehmen
+        if (PhotoExtensions.Contains(ext) && !IsCloudOnly(path) && LoadOriented(path, 128) is { } photo) return IconArt.Photo(photo);
         if (Shell(path, 128, iconOnly: false) is BitmapSource thumb) return IconArt.Photo(thumb);
         return BuildDocument(path, ext);
     }
@@ -308,7 +311,13 @@ public static class IconService
             return CleanShellIcon(target);
         }));
 
-    public static Task<ImageSource?> GetThumbnail(string path, int sizePx) => Worker.Run<ImageSource?>(() => LoadOriented(path, sizePx));
+    public static Task<ImageSource?> GetThumbnail(string path, int sizePx) => Files.Run<ImageSource?>(() => LoadOriented(path, sizePx));
+
+    private static bool IsCloudOnly(string path)
+    {
+        try { return ((int)File.GetAttributes(path) & (0x400000 /*RECALL_ON_DATA_ACCESS*/ | 0x1000 /*OFFLINE*/)) != 0; }
+        catch { return false; }
+    }
 
     private static long SafeWriteTime(string path) { try { return File.GetLastWriteTimeUtc(path).Ticks; } catch { return 0; } }
 

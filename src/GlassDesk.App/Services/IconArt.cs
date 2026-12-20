@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
@@ -82,10 +82,35 @@ public static class IconArt
     // ---------------- Programme ----------------
 
     /// <summary>Programmsymbol ohne Kachel und ohne Rahmen – nur das Logo.</summary>
+    /// <summary>"Original", "Angepasst" oder "Kacheln" – aus den Dock-Einstellungen.</summary>
+    public static string Style { get; set; } = "Angepasst";
+
     public static BitmapSource AppIcon(ImageSource inner)
     {
+        if (Style == "Original")
+            return Render(dc =>
+            {
+                double s = Px * 0.86, o = (Px - s) / 2;
+                var g = new DrawingGroup();
+                RenderOptions.SetBitmapScalingMode(g, BitmapScalingMode.HighQuality);
+                using (var gdc = g.Open()) gdc.DrawImage(inner, new Rect(o, o, s, s));
+                dc.DrawDrawing(g);
+            });
         if (inner is BitmapSource bs) inner = TrimTransparent(bs);
         bool squareTile = inner is BitmapSource tile && IsSquareTile(tile);
+        if (Style == "Kacheln" && !squareTile)
+            return Render(dc =>
+            {
+                // Logo mittig auf eine helle macOS-Kachel setzen
+                double s = Px * 0.86, o = (Px - s) / 2;
+                var plate = new LinearGradientBrush(Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0xE4, 0xE6, 0xEB), 90);
+                dc.DrawGeometry(plate, new Pen(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)), Px / 256.0), Squircle(new Rect(o, o, s, s)));
+                double l = s * 0.64, lo = (Px - l) / 2;
+                var g = new DrawingGroup();
+                RenderOptions.SetBitmapScalingMode(g, BitmapScalingMode.HighQuality);
+                using (var gdc = g.Open()) gdc.DrawImage(inner, new Rect(lo, lo, l, l));
+                dc.DrawDrawing(g);
+            });
         return Render(dc =>
         {
             double s = Px * 0.86, o = (Px - s) / 2;

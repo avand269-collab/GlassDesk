@@ -132,6 +132,11 @@ public sealed class ShellHost : IDisposable
             desktop.Show();
             _desktops.Add(desktop);
         }
+        // Scheint Wallpaper Engine durch, würden sonst die Windows-Desktopsymbole doppelt zu sehen sein
+        _hidWindowsIcons = _desktops.Any(d => d.Transparent) && DesktopIcons.SetVisible(false);
+        if (_hidWindowsIcons) Log.Info("Wallpaper Engine als Hintergrund – Windows-Desktopsymbole ausgeblendet.");
+        WallpaperEngine.Watch();
+        if (App.Settings.Desktop.LockScreenFromWallpaperEngine && WallpaperEngine.Active) _ = LockScreenService.ApplyWallpaperEngineAsync();
         BuildIsland();
         UpdateVisibility();
     }
@@ -149,8 +154,13 @@ public sealed class ShellHost : IDisposable
     public void RefreshIsland() { BuildIsland(); UpdateVisibility(); }
     public void ApplyDesktopLayout() { foreach (var d in _desktops) d.ApplyLayout(); }
 
+    private bool _hidWindowsIcons;
+
     private void Teardown()
     {
+        WallpaperEngine.Stop();
+        if (_hidWindowsIcons && DesktopIcons.WindowsWantsIcons()) DesktopIcons.SetVisible(true);
+        _hidWindowsIcons = false;
         Design.Controls.GlassPopup.DisposeStale(all: true);
         _island?.Close();
         _island = null;

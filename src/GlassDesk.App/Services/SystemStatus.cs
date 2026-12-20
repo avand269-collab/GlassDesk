@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GlassDesk.Core;
@@ -66,7 +66,7 @@ public static class NetworkService
     }
 }
 
-public sealed record MediaInfo(string Title, string Artist, string App, bool IsPlaying, ImageSource? Artwork, TimeSpan Position = default, TimeSpan Duration = default, DateTime Updated = default)
+public sealed record MediaInfo(string Title, string Artist, string App, bool IsPlaying, ImageSource? Artwork, TimeSpan Position = default, TimeSpan Duration = default, DateTime Updated = default, int Index = 0, int Count = 1, bool CanSeek = false)
 {
     /// <summary>Aktuelle Abspielposition (läuft beim Abspielen weiter).</summary>
     public TimeSpan Now
@@ -84,6 +84,9 @@ public sealed class MediaService : IDisposable
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
+    /// <summary>Die App, die der Nutzer per Pfeil gewählt hat – bleibt, bis sie nichts mehr abspielt.</summary>
+    private string? _chosen;
+    private int _index, _count = 1;
     private MediaInfo? _last;
     private string _artKey = "";
     private ImageSource? _art;
@@ -98,6 +101,7 @@ public sealed class MediaService : IDisposable
             _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             if (_disposed) { _manager = null; return; }
             _manager.CurrentSessionChanged += OnSessionChanged;
+            _manager.SessionsChanged += OnSessionsChanged;
             await AttachAsync();
         }
         catch (Exception ex)
@@ -108,6 +112,54 @@ public sealed class MediaService : IDisposable
     }
 
     private void OnSessionChanged(GlobalSystemMediaTransportControlsSessionManager m, CurrentSessionChangedEventArgs e) => _ = AttachAsync();
+    private void OnSessionsChanged(GlobalSystemMediaTransportControlsSessionManager m, SessionsChangedEventArgs e) => _ = AttachAsync();
+
+    /// <summary>Zur nächsten (+1) oder vorherigen (-1) App wechseln, die gerade Medien hat.</summary>
+    public async Task SwitchAsync(int delta)
+    {
+        if (_manager is null) return;
+        var all = _manager.GetSessions().ToList();
+        if (all.Count < 2) return;
+        int i = _session is null ? 0 : all.FindIndex(x => x.SourceAppUserModelId == _session.SourceAppUserModelId);
+        i = ((i < 0 ? 0 : i) + delta + all.Count) % all.Count;
+        _chosen = all[i].SourceAppUserModelId;
+        await AttachAsync();
+    }
+
+    /// <summary>Spulen (Position ab Anfang). Nicht jede App erlaubt das – dann passiert nichts.</summary>
+    public async Task<bool> SeekAsync(TimeSpan position)
+    {
+        if (_session is not { } s) return false;
+        try
+        {
+            var tl = s.GetTimelineProperties();
+            return await s.TryChangePlaybackPositionAsync((tl.StartTime + position).Ticks);
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>
+    /// Welche Sitzung gezeigt wird: die selbst gewählte, sonst eine, die gerade spielt (Windows meldet oft
+    /// die zuletzt aktive, auch wenn sie pausiert ist), sonst die von Windows.
+    /// </summary>
+    private GlobalSystemMediaTransportControlsSession? Pick()
+    {
+        if (_manager is null) return null;
+        var all = _manager.GetSessions().ToList();
+        _count = Math.Max(1, all.Count);
+        GlobalSystemMediaTransportControlsSession? pick = null;
+        if (_chosen is not null) pick = all.FirstOrDefault(x => x.SourceAppUserModelId == _chosen);
+        if (pick is null) _chosen = null;
+        pick ??= all.FirstOrDefault(x => IsPlaying(x)) ?? _manager.GetCurrentSession() ?? all.FirstOrDefault();
+        _index = pick is null ? 0 : Math.Max(0, all.FindIndex(x => x.SourceAppUserModelId == pick.SourceAppUserModelId));
+        return pick;
+    }
+
+    private static bool IsPlaying(GlobalSystemMediaTransportControlsSession s)
+    {
+        try { return s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        catch (Exception) { return false; }
+    }
 
     private void Detach()
     {
@@ -122,7 +174,7 @@ public sealed class MediaService : IDisposable
     {
         if (_disposed) return;
         Detach();
-        _session = _manager?.GetCurrentSession();
+        _session = Pick();
         if (_session is not null)
         {
             _session.MediaPropertiesChanged += OnMediaChanged;
@@ -145,10 +197,18 @@ public sealed class MediaService : IDisposable
         {
             var (position, duration, updated) = Timeline(s);
             bool playing = s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-            _last = _last with { IsPlaying = playing, Position = position, Duration = duration, Updated = updated };
+            // Spielt die gezeigte App nicht mehr, eine andere aber schon: dorthin wechseln (außer man hat selbst gewählt)
+            if (!playing && _chosen is null && _manager?.GetSessions().Any(x => x.SourceAppUserModelId != s.SourceAppUserModelId && IsPlaying(x)) == true) { _ = AttachAsync(); return; }
+            _last = _last with { IsPlaying = playing, Position = position, Duration = duration, Updated = updated, Index = _index, Count = _count };
             Changed?.Invoke(_last);
         }
         catch (Exception) { }
+    }
+
+    private static bool CanSeek(GlobalSystemMediaTransportControlsSession s)
+    {
+        try { return s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled; }
+        catch (Exception) { return false; }
     }
 
     private static (TimeSpan position, TimeSpan duration, DateTime updated) Timeline(GlobalSystemMediaTransportControlsSession s)
@@ -182,7 +242,8 @@ public sealed class MediaService : IDisposable
             }
             var (position, duration, updated) = Timeline(s);
             _last = new MediaInfo(props.Title ?? "", props.Artist ?? "", Path.GetFileNameWithoutExtension(app),
-                s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing, _art, position, duration, updated);
+                s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing, _art, position, duration, updated,
+                _index, _count, CanSeek(s));
             Changed?.Invoke(_last);
         }
         catch (Exception ex)
@@ -222,7 +283,7 @@ public sealed class MediaService : IDisposable
     {
         _disposed = true;
         Detach();
-        if (_manager is not null) _manager.CurrentSessionChanged -= OnSessionChanged;
+        if (_manager is not null) { _manager.CurrentSessionChanged -= OnSessionChanged; _manager.SessionsChanged -= OnSessionsChanged; }
         _manager = null;
         _last = null;
         _art = null;

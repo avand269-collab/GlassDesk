@@ -1,4 +1,4 @@
-<g:GlassWindow x:Class="GlassDesk.App.Finder.FinderWindow"
+﻿<g:GlassWindow x:Class="GlassDesk.App.Finder.FinderWindow"
                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -299,7 +299,8 @@
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
                             <GridViewColumn Header="Änderungsdatum" Width="170" DisplayMemberBinding="{Binding ModifiedText}"/>
-                            <GridViewColumn Header="Größe" Width="90" DisplayMemberBinding="{Binding SizeText}"/>
+                            <GridViewColumn Header="Hinzugefügt am" Width="150" DisplayMemberBinding="{Binding CreatedText}"/>
+                            <GridViewColumn Header="Größe" Width="140" DisplayMemberBinding="{Binding SizeText}"/>
                             <GridViewColumn Header="Art" Width="160" DisplayMemberBinding="{Binding Kind}"/>
                             <GridViewColumn x:Name="LocationColumn" Header="Ort" Width="0" DisplayMemberBinding="{Binding Location}"/>
                         </GridView>

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
 using Microsoft.Win32;
@@ -14,57 +14,57 @@ namespace GlassDesk.Setup;
 internal static class Program
 {
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\GlassDesk";
-    private const string Version = "0.7.2-beta";
+    private const string Version = "0.7.3-beta";
 
     [STAThread]
     private static int Main()
     {
         Application.EnableVisualStyles();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-
-        var lang = LanguageDialog.Ask();
-        if (lang is null) return 0;
-        var t = Texts.For(lang);
-
-        try
-        {
-            if (!HasDesktopRuntime())
-            {
-                Info(t.NoRuntime, MessageBoxIcon.Warning);
-                return 1;
-            }
-            if (!Ask(t.Beta)) return 0;
-
-            string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GlassDesk");
-            StopRunningGlassDesk();
-
-            // Alte Version im eigenen Programmordner ersetzen
-            if (Directory.Exists(target))
-                foreach (var entry in new DirectoryInfo(target).EnumerateFileSystemInfos())
-                {
-                    if (entry is DirectoryInfo d) d.Delete(recursive: true); else entry.Delete();
-                }
-            Directory.CreateDirectory(target);
-
-            using (var zip = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")
-                             ?? throw new InvalidOperationException("Installationsdaten fehlen."))
-            using (var archive = new ZipArchive(zip, ZipArchiveMode.Read))
-                archive.ExtractToDirectory(target, overwriteFiles: true);
-
-            CreateShortcuts(target, t);
-            RegisterUninstall(target, lang);
-
-            if (Ask(t.Done)) Process.Start(new ProcessStartInfo(Path.Combine(target, "GlassDesk.exe")) { UseShellExecute = true, WorkingDirectory = target })?.Dispose();
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            Info($"{t.Failed}\n{ex.Message}", MessageBoxIcon.Error);
-            return 1;
-        }
+        using var wizard = new SetupWizard();
+        Application.Run(wizard);
+        return wizard.ExitCode;
     }
 
-    private static bool HasDesktopRuntime()
+    /// <summary>Die eigentliche Installation (läuft im Hintergrund, der Assistent zeigt den Fortschritt).</summary>
+    internal static string Install(string lang, string device, Action<string> progress)
+    {
+        var t = Texts.For(lang);
+        string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GlassDesk");
+        progress(t.StepStop);
+        StopRunningGlassDesk();
+
+        // Alte Version im eigenen Programmordner ersetzen
+        progress(t.StepCopy);
+        if (Directory.Exists(target))
+            foreach (var entry in new DirectoryInfo(target).EnumerateFileSystemInfos())
+            {
+                // Die Einstellungsdatei bleibt – nach dem Update ist alles wie vorher eingestellt
+                if (entry.Name.Equals("Einstellungen.json", StringComparison.OrdinalIgnoreCase)) continue;
+                if (entry is DirectoryInfo d) d.Delete(recursive: true); else entry.Delete();
+            }
+        Directory.CreateDirectory(target);
+
+        using (var zip = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")
+                         ?? throw new InvalidOperationException("Installationsdaten fehlen."))
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Read))
+            archive.ExtractToDirectory(target, overwriteFiles: true);
+
+        progress(t.StepShortcuts);
+        CreateShortcuts(target, t);
+        RegisterUninstall(target, lang);
+        // PC oder Laptop: GlassDesk blendet danach nur die passenden Einstellungen ein
+        // (steht im Deinstallations-Eintrag – wird beim Entfernen mit gelöscht)
+        using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
+        {
+            key.SetValue("DeviceType", device);
+            // Zustimmung zu den Nutzungsbedingungen (Fassung|Zeitpunkt) – ohne sie startet GlassDesk nicht
+            key.SetValue("TermsAccepted", $"1|{DateTime.Now:O}");
+        }
+        return target;
+    }
+
+    internal static bool HasDesktopRuntime()
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "shared", "Microsoft.WindowsDesktop.App");
         return Directory.Exists(dir) && Directory.EnumerateDirectories(dir, "10.*").Any();
@@ -120,52 +120,26 @@ internal static class Program
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }
 
-    private static bool Ask(string text) => MessageBox.Show(text, "GlassDesk", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-    private static void Info(string text, MessageBoxIcon icon) => MessageBox.Show(text, "GlassDesk", MessageBoxButtons.OK, icon);
 }
 
-internal sealed record Texts(string NoRuntime, string Beta, string Done, string Failed, string Recovery)
+internal sealed record Texts(string Welcome, string Intro, string NoRuntime, string Device, string DeviceHint, string Pc, string PcSub, string Laptop, string LaptopSub,
+    string Install, string Installing, string StepStop, string StepCopy, string StepShortcuts, string Done, string DoneSub, string Start, string Close, string Failed, string Recovery, string Download, string Back)
 {
     public static Texts For(string lang) => lang == "en"
-        ? new("GlassDesk needs the free .NET 10 Desktop Runtime from Microsoft.\n\nPlease install it and run this setup again:\nhttps://dotnet.microsoft.com/download/dotnet/10.0",
-              "GlassDesk is a beta version and not finished yet.\nThe GlassDesk interface itself is currently in German only.\n\nWhen GlassDesk exits, Windows is set back exactly the way it was. Emergency exit at any time: Ctrl+Alt+Shift+Q\n\nInstall now?",
-              "GlassDesk has been installed.\n\nStart it now?\n\nEmergency exit at any time: Ctrl+Alt+Shift+Q",
-              "The installation failed:",
-              "GlassDesk Recovery")
-        : new("GlassDesk braucht die kostenlose .NET 10 Desktop Runtime von Microsoft.\n\nBitte installiere sie und starte das Setup danach erneut:\nhttps://dotnet.microsoft.com/download/dotnet/10.0",
-              "GlassDesk ist eine Beta-Version und noch nicht fertig.\n\nBeim Beenden wird Windows wieder genau so eingestellt wie vorher. Not-Aus jederzeit: Strg+Alt+Shift+Q\n\nJetzt installieren?",
-              "GlassDesk wurde installiert.\n\nJetzt starten?\n\nNot-Aus jederzeit: Strg+Alt+Shift+Q",
-              "Die Installation ist fehlgeschlagen:",
-              "GlassDesk Wiederherstellung");
-}
-
-/// <summary>Kleines Fenster: Deutsch oder English.</summary>
-internal static class LanguageDialog
-{
-    public static string? Ask()
-    {
-        string? lang = null;
-        using var form = new Form
-        {
-            Text = "GlassDesk Setup",
-            StartPosition = FormStartPosition.CenterScreen,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-            ClientSize = new Size(360, 150),
-            Font = new Font("Segoe UI", 10),
-            AutoScaleMode = AutoScaleMode.Dpi,
-            Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
-        };
-        form.Controls.Add(new Label { Text = "Sprache wählen\nChoose your language", Bounds = new Rectangle(20, 16, 320, 48) });
-        var de = new Button { Text = "Deutsch", Bounds = new Rectangle(20, 84, 150, 40) };
-        var en = new Button { Text = "English", Bounds = new Rectangle(190, 84, 150, 40) };
-        de.Click += (_, _) => { lang = "de"; form.Close(); };
-        en.Click += (_, _) => { lang = "en"; form.Close(); };
-        form.Controls.Add(de);
-        form.Controls.Add(en);
-        form.AcceptButton = de;
-        form.ShowDialog();
-        return lang;
-    }
+        ? new("Welcome to GlassDesk",
+              "GlassDesk puts a Mac-style menu bar, Dock, Finder, Spotlight and widgets on top of Windows.\n\nThis is a beta. When GlassDesk exits, Windows is set back exactly the way it was. Emergency exit at any time: Ctrl+Alt+Shift+Q",
+              "GlassDesk needs the free .NET 10 Desktop Runtime from Microsoft. Install it, then run this setup again.",
+              "What kind of computer is this?", "GlassDesk only shows the settings that fit your device. You can change this later in Settings → General.",
+              "Desktop PC", "Monitor, keyboard and mouse – no battery", "Laptop", "Battery, Wi-Fi and built-in display",
+              "Install", "Installing …", "Closing a running GlassDesk …", "Copying files …", "Creating Start menu entries …",
+              "GlassDesk is ready", "Installed for your user account – no admin rights, nothing changed in Windows itself.", "Start GlassDesk", "Close",
+              "The installation failed:", "GlassDesk Recovery", "Download .NET 10", "Back")
+        : new("Willkommen bei GlassDesk",
+              "GlassDesk legt eine Menüleiste, ein Dock, einen Finder, Spotlight und Widgets im Mac-Stil über Windows.\n\nDas ist eine Beta. Beim Beenden wird Windows wieder genau so eingestellt wie vorher. Not-Aus jederzeit: Strg+Alt+Shift+Q",
+              "GlassDesk braucht die kostenlose .NET 10 Desktop Runtime von Microsoft. Installiere sie und starte das Setup danach erneut.",
+              "Was für ein Computer ist das?", "GlassDesk zeigt dann nur die Einstellungen, die zu deinem Gerät passen. Ändern kannst du das später unter Einstellungen → Allgemein.",
+              "Desktop-PC", "Monitor, Tastatur und Maus – kein Akku", "Laptop", "Akku, WLAN und eingebauter Bildschirm",
+              "Installieren", "Wird installiert …", "Laufendes GlassDesk wird beendet …", "Dateien werden kopiert …", "Startmenü-Einträge werden angelegt …",
+              "GlassDesk ist bereit", "Für dein Benutzerkonto installiert – ohne Adminrechte, an Windows selbst wurde nichts verändert.", "GlassDesk starten", "Schließen",
+              "Die Installation ist fehlgeschlagen:", "GlassDesk Wiederherstellung", ".NET 10 herunterladen", "Zurück");
 }

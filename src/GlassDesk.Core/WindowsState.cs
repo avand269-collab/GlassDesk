@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using GlassDesk.Interop;
 
 namespace GlassDesk.Core;
@@ -117,6 +117,15 @@ public static class WindowsStateService
             var (ok, total) = Taskbar.SetVisible(true);
             if (total == 0) return new("Taskleiste einblenden", false, "Keine Taskleiste gefunden (läuft der Explorer?).");
             return new("Taskleiste einblenden", ok == total, ok == total ? $"{total} Taskleiste(n) sichtbar." : $"Nur {ok} von {total} sichtbar.");
+        }));
+
+        // Wallpaper Engine im Hintergrund: die Windows-Desktopsymbole waren nur ausgeblendet
+        if (o.ShowTaskbar) results.Add(Run("Desktopsymbole von Windows", () =>
+        {
+            if (!DesktopIcons.WindowsWantsIcons()) return new("Desktopsymbole von Windows", true, "In Windows ausgeschaltet – unverändert.");
+            if (DesktopIcons.IsVisible()) return new("Desktopsymbole von Windows", true, "Bereits sichtbar.");
+            bool ok = DesktopIcons.SetVisible(true);
+            return new("Desktopsymbole von Windows", ok, ok ? "Wieder eingeblendet." : "Schreibtisch nicht gefunden (läuft der Explorer?).");
         }));
 
         if (o.RestoreTaskbarAutoHide) results.Add(Run("Automatisches Ausblenden", () =>

@@ -19,6 +19,8 @@
   </PropertyGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+    <EmbeddedResource Include="..\..\legal\Nutzungsbedingungen.txt" LogicalName="Nutzungsbedingungen.txt" />
+    <EmbeddedResource Include="..\..\legal\Terms.txt" LogicalName="Terms.txt" />
     <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
   </ItemGroup>
   <ItemGroup>

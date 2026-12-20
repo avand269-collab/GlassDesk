@@ -23,6 +23,19 @@ public partial class App : Application
 
     public static AppSettings Settings { get; private set; } = new();
 
+    /// <summary>Laptop: Akku-Anzeige und Batterie-Einstellungen werden eingeblendet, am PC nicht.</summary>
+    public static bool IsLaptop
+    {
+        get
+        {
+            if (Settings.DeviceType is "PC" or "Laptop") return Settings.DeviceType == "Laptop";
+            string? fromSetup = null;
+            try { fromSetup = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\GlassDesk")?.GetValue("DeviceType") as string; } catch (Exception) { }
+            Settings.DeviceType = fromSetup is "PC" or "Laptop" ? fromSetup : GlassDesk.App.Services.PowerInfo.HasBattery ? "Laptop" : "PC";
+            return Settings.DeviceType == "Laptop";
+        }
+    }
+
     static App()
     {
         // Muss vor der ersten Animation passieren: flüssig auf 240-Hz-Monitoren.
@@ -38,6 +51,41 @@ public partial class App : Application
             .Replace("-beta", " Beta") ?? "";
 
     /// <summary>GlassDesk normal beenden (Windows wird zurückgestellt) und gleich wieder starten.</summary>
+    /// <summary>Windows-Autostart an die Einstellung anpassen (z. B. nach einer Neuinstallation wieder eintragen).</summary>
+    private static void SyncAutostart()
+    {
+        try
+        {
+            var current = GlassDesk.Interop.WindowsSettings.ReadRunValue(AppPaths.AutostartValueName);
+            // Alte Einstellungsdatei: so übernehmen, wie es in Windows eingestellt ist
+            if (Settings.Startup.StartWithWindows is null) { Settings.Startup.StartWithWindows = current is not null; SaveSettings(); }
+            SetAutostart(Settings.Startup.StartWithWindows == true);
+        }
+        catch (Exception ex) { Log.Warn("Autostart konnte nicht abgeglichen werden", ex); }
+    }
+
+    /// <summary>Eintrag unter „Ausführen“ des Benutzers setzen oder entfernen (kein Dienst, keine Boot-Einstellung).</summary>
+    public static void SetAutostart(bool on)
+    {
+        var exe = Path.Combine(AppPaths.InstallDir, "GlassDesk.exe");
+        if (!File.Exists(exe)) exe = Environment.ProcessPath ?? exe;
+        var wanted = $"\"{exe}\" --autostart";
+        var current = GlassDesk.Interop.WindowsSettings.ReadRunValue(AppPaths.AutostartValueName);
+        if (on && current != wanted) { GlassDesk.Interop.WindowsSettings.WriteRunValue(AppPaths.AutostartValueName, wanted); Log.Info("Autostart eingetragen."); }
+        else if (!on && current is not null) { GlassDesk.Interop.WindowsSettings.RemoveRunValue(AppPaths.AutostartValueName); Log.Info("Autostart entfernt."); }
+    }
+
+    /// <summary>Eine Sicherung der Einstellungen übernehmen und GlassDesk neu starten.</summary>
+    public static bool RestoreSettings(string backup)
+    {
+        if (SettingsStore.Restore(backup) is not { } restored) return false;
+        Settings = restored;
+        SaveSettings();
+        Log.Info($"Einstellungen aus Sicherung geladen: {System.IO.Path.GetFileName(backup)}");
+        Restart();
+        return true;
+    }
+
     public static void Restart()
     {
         try
@@ -79,6 +127,39 @@ public partial class App : Application
             EmergencyRestore();
         };
 
+        // Ohne angenommene Nutzungsbedingungen startet nichts – noch bevor Windows angefasst wird
+        var early = SettingsStore.Load();
+        GlassDesk.App.Services.Loc.Initialize(early.Appearance.Language);
+        if (!GlassDesk.App.Services.Terms.EnsureAccepted(GlassDesk.App.Services.Loc.English))
+        {
+            _singleInstance.Dispose();
+            _singleInstance = null;
+            Shutdown();
+            return;
+        }
+
+        // Start mit Windows: erst prüfen und kurz warten, bevor irgendetwas verändert wird
+        bool fromAutostart = e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
+        string? guardReason = null;
+        if (fromAutostart)
+        {
+            if (early.Startup.StartWithWindows == false)
+            {
+                Log.Info("Autostart-Eintrag gefunden, Start mit Windows ist aber ausgeschaltet – beendet.");
+                _singleInstance.Dispose();
+                _singleInstance = null;
+                Shutdown();
+                return;
+            }
+            if (early.Startup.SafeStart)
+            {
+                guardReason = GlassDesk.App.Services.StartupGuard.Check();
+                if (guardReason is null && GlassDesk.App.Services.StartupGuard.Wait(early.Startup.DelaySeconds)) guardReason = "Shift wurde beim Start gedrückt.";
+            }
+        }
+        if (guardReason is null && early.Startup.StartWallpaperEngine && early.Desktop.WallpaperSource == "WallpaperEngine")
+            GlassDesk.App.Services.WallpaperEngine.EnsureRunning();
+
         _ownsSession = true;
         base.OnStartup(e);
         Log.Info("GlassDesk startet.");
@@ -95,8 +176,10 @@ public partial class App : Application
         }
         catch (Exception ex) { Log.Error("Windows-Zustand konnte nicht gesichert werden.", ex); }
 
+        SettingsStore.BackupNow(); // tägliche Sicherung – geht dabei etwas verloren, ist der Stand von heute noch da
         Settings = SettingsStore.Load();
-        GlassDesk.App.Services.Loc.Initialize(Settings.Appearance.Language);
+        if (!File.Exists(AppPaths.KeptSettingsFile)) SaveSettings(); // Einstellungsdatei im Programmordner sofort anlegen
+        GlassDesk.App.Services.Loc.Initialize(Settings.Appearance.Language); GlassDesk.App.Services.SliderDrag.Register(); GlassDesk.App.Services.IconArt.Style = Settings.Dock.IconStyle;
         if (GlassDesk.App.Services.Loc.English)
         {
             System.Globalization.CultureInfo.DefaultThreadCurrentCulture = GlassDesk.App.Services.Loc.Culture;
@@ -136,14 +219,20 @@ public partial class App : Application
         SessionEnding += (_, _) => PrepareForSystemExit();
 
         // Abgesicherter Start: Shift beim Start gedrückt halten oder --safe → nur Tray-Symbol, keine Oberfläche.
-        bool safe = e.Args.Contains("--safe", StringComparer.OrdinalIgnoreCase) || Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift);
+        bool safe = guardReason is not null || e.Args.Contains("--safe", StringComparer.OrdinalIgnoreCase) || Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift);
+        SyncAutostart();
         if (safe)
         {
-            Log.Warn("Abgesicherter Start – Oberfläche wird nicht geladen.");
-            _tray.ShowBalloon("GlassDesk – abgesicherter Start", "Die Oberfläche wurde nicht geladen. Über das Tray-Symbol kannst du die Wiederherstellung öffnen.");
+            Log.Warn("Abgesicherter Start – Oberfläche wird nicht geladen." + (guardReason is null ? "" : " Grund: " + guardReason));
+            _tray.ShowBalloon("GlassDesk – abgesicherter Start", (guardReason is null ? "" : guardReason + " ") + "Die Oberfläche wurde nicht geladen. Über das Tray-Symbol kannst du GlassDesk normal starten oder die Wiederherstellung öffnen.");
         }
         else
         {
+            // Zähler für den sicheren Start: wird gelöscht, sobald GlassDesk eine Minute stabil läuft
+            GlassDesk.App.Services.StartupGuard.MarkStarting();
+            var stable = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            stable.Tick += (_, _) => { stable.Stop(); GlassDesk.App.Services.StartupGuard.MarkOk(); };
+            stable.Start();
             try
             {
                 _shell = new ShellHost();
@@ -291,6 +380,7 @@ public partial class App : Application
     {
         if (!_ownsSession) { base.OnExit(e); return; } // zweiter Start oder Selbsttest: laufende Sitzung nicht anfassen
         Log.Info("GlassDesk wird beendet.");
+        if (_shell is not null) GlassDesk.App.Services.StartupGuard.MarkOk(); // sauber beendet = Start war in Ordnung
         SaveSettings();
         try { _shell?.Dispose(); } catch (Exception ex) { Log.Error("Fehler beim Beenden der Oberfläche", ex); }
         EmergencyRestore(); // Windows ist danach wieder genau wie vor GlassDesk

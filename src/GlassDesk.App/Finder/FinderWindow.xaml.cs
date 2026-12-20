@@ -39,11 +39,16 @@ public partial class FinderWindow : GlassWindow
     private readonly DispatcherTimer _reload = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private readonly DispatcherTimer _searchDelay = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private readonly DispatcherTimer _deviceDelay = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    /// <summary>Wie am Mac: auf den Namen eines schon markierten Eintrags klicken, kurz warten – dann umbenennen.</summary>
+    private readonly DispatcherTimer _clickRename = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private FileItem? _renameCandidate, _renameArmed;
     private readonly MarqueeSelector _iconMarquee, _listMarquee;
     private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _loadCts, _searchCts;
     private List<FileItem> _items = new(), _shown = new();
     private string _sortKey = "Name";
+    /// <summary>Downloads sortiert wie bei Windows nach „zuletzt heruntergeladen“, solange man nicht selbst sortiert.</summary>
+    private bool _autoSort;
     private bool _sortDesc, _dragArmed, _suppressSidebar;
     private Point _dragStart;
     private FileItem? _collapseTo;
@@ -59,6 +64,12 @@ public partial class FinderWindow : GlassWindow
         _tab = new Tab { Location = path ?? Home };
         _tabs.Add(_tab);
         _reload.Tick += (_, _) => { _reload.Stop(); Load(keepSelection: true); };
+        _clickRename.Tick += (_, _) =>
+        {
+            _clickRename.Stop();
+            if (_renameArmed is { } r && SelectedItems() is { Count: 1 } one && ReferenceEquals(one[0], r) && r.IsRealFile) r.IsRenaming = true;
+            _renameArmed = null;
+        };
         _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); StartDeepSearch(); };
         _deviceDelay.Tick += (_, _) => { _deviceDelay.Stop(); BuildSidebar(); if (_current == ThisPc) Load(true); };
 
@@ -237,7 +248,7 @@ public partial class FinderWindow : GlassWindow
         _suppressSidebar = true;
         Sidebar.Items.Clear();
         void Separator() => Sidebar.Items.Add(new ListBoxItem { Style = (Style)FindResource("SidebarHeader"), Content = new Border { Height = 1, Margin = new Thickness(0, 0, 10, 0), Background = (Brush)FindResource("SeparatorBrush") } });
-        void Entry(string glyph, string name, string target, double indent = 0)
+        void Entry(string glyph, string name, string target, double indent = 0, DriveInfo? drive = null)
         {
             if (!target.StartsWith("::") && !Directory.Exists(target)) return;
             var item = new ListBoxItem
@@ -248,7 +259,7 @@ public partial class FinderWindow : GlassWindow
                 {
                     Orientation = Orientation.Horizontal,
                     Margin = new Thickness(indent, 0, 0, 0),
-                    Children = { new TextBlock { Text = glyph, Style = (Style)FindResource("SidebarGlyph") }, new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 140 - indent } },
+                    Children = { new TextBlock { Text = glyph, Style = (Style)FindResource("SidebarGlyph") }, DriveLabel(name, drive, 140 - indent) },
                 },
             };
             item.PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { NewTab(target); e.Handled = true; } };
@@ -265,12 +276,28 @@ public partial class FinderWindow : GlassWindow
         foreach (var p in recent) Entry("\uE8B7", Path.GetFileName(p.TrimEnd('\\')), p);
         Separator();
         Entry("\uE7F8", "Dieser PC", ThisPc);
-        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady)) Entry(d.DriveType == DriveType.Removable ? "\uE88E" : "\uEDA2", DriveName(d), d.RootDirectory.FullName, 14);
+        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady)) Entry(d.DriveType == DriveType.Removable ? "\uE88E" : "\uEDA2", DriveName(d), d.RootDirectory.FullName, 14, d);
         Entry("\uE968", "Netzwerk", Network);
         Separator();
         Entry("\uE71D", "Programme", Apps);
         _suppressSidebar = false;
         if (selected is not null) SyncSidebar();
+    }
+
+    /// <summary>Name in der Seitenleiste; bei Laufwerken darunter ein dünner Füllstandsbalken mit „… frei“.</summary>
+    private FrameworkElement DriveLabel(string name, DriveInfo? drive, double maxWidth)
+    {
+        var text = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = maxWidth };
+        if (drive is null) { text.VerticalAlignment = VerticalAlignment.Center; return text; }
+        long total = 0, free = 0;
+        try { total = drive.TotalSize; free = drive.AvailableFreeSpace; } catch (Exception) { }
+        if (total <= 0) { text.VerticalAlignment = VerticalAlignment.Center; return text; }
+        double used = 1 - (double)free / total;
+        var bar = new ProgressBar { Height = 3, Minimum = 0, Maximum = 1, Value = used, Width = Math.Min(110, maxWidth), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 1), BorderThickness = new Thickness(0) };
+        bar.SetResourceReference(ProgressBar.ForegroundProperty, used > 0.9 ? "DestructiveBrush" : "AccentBrush");
+        bar.SetResourceReference(ProgressBar.BackgroundProperty, "SliderTrackBrush");
+        var info = new TextBlock { Text = $"{FileItem.FormatSize(free)} frei von {FileItem.FormatSize(total)}", FontSize = 10, Opacity = 0.6 };
+        return new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { text, bar, info } };
     }
 
     private static string DriveName(DriveInfo d)
@@ -531,6 +558,8 @@ public partial class FinderWindow : GlassWindow
         if (addHistory && !Same(_current, target)) { _tab.Back.Push(_current); _tab.Forward.Clear(); }
         // Die "letzten Ordner" ändern sich erst, wenn man einen Ordner wieder verlässt
         var left = _current;
+        if (Same(target, Downloads)) { if (_sortKey == "Name") { _sortKey = "Added"; _sortDesc = true; _autoSort = true; } }
+        else if (_autoSort) { _sortKey = "Name"; _sortDesc = false; _autoSort = false; }
         _tab.Location = target;
         if (!left.StartsWith("::") && !Same(left, target)) NoteRecent(left);
         BuildTabs();
@@ -805,7 +834,7 @@ public partial class FinderWindow : GlassWindow
         if (_current is Home or ThisPc or Network) return items;
         string sort = _current == Gallery ? "Date" : _sortKey;
         bool desc = _current == Gallery || _sortDesc;
-        Func<FileItem, object> key = sort switch { "Date" => i => i.Modified, "Size" => i => i.Size, "Kind" => i => i.Kind, "Location" => i => i.Location ?? "", _ => i => i.Name };
+        Func<FileItem, object> key = sort switch { "Date" => i => i.Modified, "Added" => i => i.Created, "Size" => i => i.Size, "Kind" => i => i.Kind, "Location" => i => i.Location ?? "", _ => i => i.Name };
         var ordered = items.OrderByDescending(i => i.IsFolder);
         return desc ? ordered.ThenByDescending(key, Comparer<object>.Create(Compare)) : ordered.ThenBy(key, Comparer<object>.Create(Compare));
     }
@@ -893,8 +922,9 @@ public partial class FinderWindow : GlassWindow
     private void ListHeader_Click(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is not GridViewColumnHeader { Column: { } col }) return;
-        var key = (col.Header as string) switch { "Änderungsdatum" => "Date", "Größe" => "Size", "Art" => "Kind", "Ort" => "Location", _ => "Name" };
-        if (_sortKey == key) _sortDesc = !_sortDesc; else { _sortKey = key; _sortDesc = key is "Date" or "Size"; }
+        var key = (col.Header as string) switch { "Änderungsdatum" => "Date", "Hinzugefügt am" => "Added", "Größe" => "Size", "Art" => "Kind", "Ort" => "Location", _ => "Name" };
+        if (_sortKey == key) _sortDesc = !_sortDesc; else { _sortKey = key; _sortDesc = key is "Date" or "Size" or "Added"; }
+        _autoSort = false;
         ApplyView(SelectedPaths().ToList());
     }
 
@@ -1061,6 +1091,11 @@ public partial class FinderWindow : GlassWindow
         _pressedItem = null;
         var item = ItemFromEvent(e);
         bool modifiers = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        _clickRename.Stop();
+        _renameArmed = null;
+        // Klick auf den Namen eines bereits allein markierten Eintrags merkt sich das Umbenennen vor
+        _renameCandidate = item is not null && e.ClickCount == 1 && !modifiers && list.SelectedItems.Count == 1 && ReferenceEquals(list.SelectedItem, item)
+            && e.OriginalSource is TextBlock tb && (tb.Text == item.Name || tb.Text == item.EditName) ? item : null;
         if (item is null)
         {
             _dragArmed = false;
@@ -1085,6 +1120,9 @@ public partial class FinderWindow : GlassWindow
         if (sender == GalleryStrip) SelectPressedItem(GalleryStrip, e, null);
         if (sender is ListBox list && _collapseTo is { } item) { list.SelectedItems.Clear(); list.SelectedItem = item; }
         _collapseTo = null;
+        // Nur wenn nicht gezogen wurde (Ziehen setzt _dragArmed zurück)
+        if (_renameCandidate is { } rc && _dragArmed) { _renameArmed = rc; _clickRename.Start(); }
+        _renameCandidate = null;
         _dragArmed = false;
     }
 
@@ -1101,6 +1139,15 @@ public partial class FinderWindow : GlassWindow
         _dragArmed = false;
         _collapseTo = null;
         var paths = SelectedFiles().ToArray();
+        var apps = SelectedItems().Where(i => i.IsApp).ToList();
+        if (paths.Length == 0 && apps.Count > 0)
+        {
+            // Programme lassen sich ins Dock ziehen
+            var data = new DataObject(Shell.DockWindow.AppDragFormat, string.Join("\n", apps.Select(a => a.Path)));
+            Shell.DragGhost.Run((DependencyObject)sender, data, DragDropEffects.Link | DragDropEffects.Copy,
+                apps.Select(i => i.Icon).ToList(), apps.Count == 1 ? apps[0].Name : $"{apps.Count} Apps", apps.Count);
+            return;
+        }
         if (paths.Length == 0) return;
         var dragged = _items.Where(i => i.IsSelected).ToList();
         Shell.DragGhost.Run((DependencyObject)sender, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
@@ -1186,6 +1233,10 @@ public partial class FinderWindow : GlassWindow
     {
         var m = new ContextMenu();
         m.Items.Add(Mi("Neuer Ordner", NewFolder, "Strg+Shift+N", IsReal));
+        var create = new MenuItem { Header = "Neues Dokument", IsEnabled = IsReal };
+        foreach (var t in NewFileTemplates.Available())
+            create.Items.Add(Mi(t.Name, () => NewFile(t)));
+        if (create.Items.Count > 0) m.Items.Add(create);
         m.Items.Add(Mi("Einfügen", () => FileOps.Paste(_current), "Strg+V", IsReal && FileOps.ClipboardHasFiles()));
         m.Items.Add(new Separator());
         var view = new MenuItem { Header = "Anzeigen" };
@@ -1197,9 +1248,9 @@ public partial class FinderWindow : GlassWindow
         }
         m.Items.Add(view);
         var sort = new MenuItem { Header = "Sortieren nach" };
-        foreach (var (key, label) in new[] { ("Name", "Name"), ("Date", "Änderungsdatum"), ("Kind", "Typ"), ("Size", "Größe") })
+        foreach (var (key, label) in new[] { ("Name", "Name"), ("Added", "Zuletzt hinzugefügt / heruntergeladen"), ("Date", "Änderungsdatum"), ("Kind", "Typ"), ("Size", "Größe") })
         {
-            var mi = Mi(label, () => { _sortKey = key; _sortDesc = key is "Date" or "Size"; ApplyView(); });
+            var mi = Mi(label, () => { _sortKey = key; _sortDesc = key is "Date" or "Size" or "Added"; _autoSort = false; ApplyView(); });
             mi.IsCheckable = true; mi.IsChecked = _sortKey == key;
             sort.Items.Add(mi);
         }
@@ -1253,6 +1304,16 @@ public partial class FinderWindow : GlassWindow
         if (paths.Count > 0) Clipboard.SetText(string.Join(Environment.NewLine, paths.Select(p => $"\"{p}\"")));
     }
 
+    private void NewFile(NewFileTemplates.Template t)
+    {
+        if (!IsReal) return;
+        var created = NewFileTemplates.Create(_current, t);
+        if (created is null) return;
+        _pendingSelect = created;
+        _renameAfterLoad = created;
+        Load(keepSelection: false);
+    }
+
     private void NewFolder()
     {
         if (!IsReal) return;
@@ -1288,7 +1349,7 @@ public partial class FinderWindow : GlassWindow
             return;
         }
         ApplyView();
-        if (SearchBox.Text.Trim().Length >= 2 && IsReal) _searchDelay.Start();
+        if (SearchBox.Text.Trim().Length >= 2 && _current != Apps && _current != Network) _searchDelay.Start();
     }
 
     private void Search_KeyDown(object sender, KeyEventArgs e)
@@ -1302,13 +1363,15 @@ public partial class FinderWindow : GlassWindow
         _searchCts?.Cancel();
         _searchDelay.Stop();
         if (SearchBox.Text.Length > 0 && _current != SearchResults) { SearchBox.TextChanged -= Search_TextChanged; SearchBox.Text = string.Empty; SearchBox.TextChanged += Search_TextChanged; }
-        ((GridView)ListViewCtl.View).Columns[4].Width = _current == SearchResults ? 240 : 0;
+        LocationColumn.Width = _current == SearchResults ? 240 : 0;
     }
 
     private async void StartDeepSearch()
     {
         var term = SearchBox.Text.Trim();
         var root = _current == SearchResults ? _tab.SearchBase : _current;
+        // Auf Start, Galerie und „Dieser PC“ im ganzen Benutzerordner suchen
+        if (root is Home or Gallery or ThisPc) root = Sf(Environment.SpecialFolder.UserProfile);
         if (term.Length < 2 || root is null || root.StartsWith("::")) return;
         _searchCts?.Cancel();
         var cts = _searchCts = new CancellationTokenSource();
@@ -1337,7 +1400,7 @@ public partial class FinderWindow : GlassWindow
         _watcher = null;
         BuildTabs();
         BuildPathBar();
-        ((GridView)ListViewCtl.View).Columns[4].Width = 240;
+        LocationColumn.Width = 240;
         ApplyView();
         StatusText.Text = $"{results.Count} Treffer" + (results.Count >= 1500 ? " (gekürzt)" : "");
     }

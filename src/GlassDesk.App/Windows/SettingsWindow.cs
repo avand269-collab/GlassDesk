@@ -36,6 +36,7 @@ public sealed class SettingsWindow : GlassWindow
         new("widgets", "Widgets", "", "#FFB08CFF", "#FF7A4DE8", 1, "Lege Widgets auf den Schreibtisch und stelle das Wetter ein.", null, "wetter kalender uhr"),
         new("notifications", "Mitteilungen", "", "#FFFF6B5E", "#FFE8332A", 2, "Welche Apps dir Mitteilungen schicken dürfen.", "ms-settings:notifications", "benachrichtigung"),
         new("sound", "Ton", "", "#FFFF6FA0", "#FFE8336F", 2, "Ausgabegerät, Eingabegerät und Lautstärke.", "ms-settings:sound", "lautstärke"),
+        new("battery", "Batterie", "\uE83F", "#FF4CD964", "#FF20A83F", 2, "Akkustand, Energiesparmodus und Netzbetrieb dieses Laptops.", null, "akku energie strom laptop laden"),
         new("focus", "Fokus", "", "#FF7D7AFF", "#FF4B47D6", 2, "Nicht stören und Benachrichtigungsassistent.", "ms-settings:quiethours", "nicht stören"),
         new("keyboard", "Tastatur", "", "#FFA8A8AE", "#FF76767C", 3, "Tastenkombinationen von GlassDesk.", null, "kurzbefehle hotkey strg"),
         new("icons", "Icons & Assets", "", "#FFFFB340", "#FFF58A07", 3, "Eigene Symbole und wie sie zugeordnet werden.", null, "symbole bilder"),
@@ -212,7 +213,7 @@ public sealed class SettingsWindow : GlassWindow
         _navigating = true;
         _nav.Items.Clear();
         int group = -1;
-        foreach (var p in Pages.Where(p => q.Length == 0 || p.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) || p.Keywords.Contains(q, StringComparison.CurrentCultureIgnoreCase)))
+        foreach (var p in Pages.Where(p => (p.Key != "battery" || App.IsLaptop)).Where(p => q.Length == 0 || p.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) || p.Keywords.Contains(q, StringComparison.CurrentCultureIgnoreCase)))
         {
             if (group >= 0 && p.Group != group) _nav.Items.Add(new ListBoxItem { Height = 10, IsHitTestVisible = false, Focusable = false });
             group = p.Group;
@@ -383,6 +384,7 @@ public sealed class SettingsWindow : GlassWindow
             case "icons": Icons(); break;
             case "memory": MemoryPage(); break;
             case "privacy": PrivacyPage(); break;
+            case "battery": BatteryPage(); break;
         }
     }
 
@@ -486,7 +488,7 @@ public sealed class SettingsWindow : GlassWindow
             return 0;
         }
         var others = outputs.Where(o => !o.IsDefault).OrderByDescending(Score).ToList();
-        if (f.AudioShareDevice is null || others.All(o => o.Id != f.AudioShareDevice)) f.AudioShareDevice = others.FirstOrDefault()?.Id;
+        if (f.AudioShareDevice is null || others.All(o => o.Id != f.AudioShareDevice)) { f.AudioShareDevice = others.FirstOrDefault()?.Id; Save(); }
 
         var status = Value("");
         void Refresh() => status.Text = Loc.T(AudioShare.IsRunning ? "Läuft" : AudioShare.LastError is { } err ? "Fehler: " + err : "Aus");
@@ -496,6 +498,9 @@ public sealed class SettingsWindow : GlassWindow
         pick.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = pick, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            // Das Hauptgerät (Windows-Standard) steht mit drin, damit man sieht, dass es erkannt wurde
+            if (source is not null)
+                menu.Items.Add(new MenuItem { Header = $"{source.Name}  ·  {Loc.T("Hauptgerät")}", IsEnabled = false });
             foreach (var o in others)
             {
                 var item = new MenuItem { Header = o.Name, IsCheckable = true, IsChecked = o.Id == f.AudioShareDevice };
@@ -526,6 +531,14 @@ public sealed class SettingsWindow : GlassWindow
             Save();
         }, 180);
         Refresh();
+
+        _content.Children.Add(Section("Ausgabegeräte"));
+        var devices = new List<UIElement>();
+        foreach (var o in outputs.OrderByDescending(o => o.IsDefault).ThenByDescending(Score))
+            devices.Add(Row(o.Name, Value(o.IsDefault ? "Hauptgerät (Windows-Standard)" : Score(o) < 0 ? "Virtuell / Monitor" : "Bereit")));
+        devices.Add(Row("Gerät fehlt?", Btn("Windows-Toneinstellungen", () => ShellActions.Launch("ms-settings:sound")),
+            "Hier stehen alle Geräte, die gerade angeschlossen und eingeschaltet sind. Kabel-Headsets heißen bei Windows oft „Lautsprecher“ oder „Kopfhörer“ mit dem Namen der Soundkarte. Bluetooth-Geräte erst verbinden."));
+        _content.Children.Add(Group(devices.ToArray()));
 
         _content.Children.Add(Section("Ton teilen"));
         _content.Children.Add(Group(
@@ -606,7 +619,55 @@ public sealed class SettingsWindow : GlassWindow
                 Save();
                 if (GlassDesk.App.Windows.MacAlert.Ask(this, Loc.T("Nach Neustart aktiv"), Loc.T("Wird nach einem Neustart von GlassDesk übernommen."), Loc.T("Jetzt neu starten"), Loc.T("Später")))
                     App.Restart();
-            }), "Auto = wie Windows.")));
+            }), "Auto = wie Windows."),
+            Row("Gerät", Segmented([("PC", "PC"), ("Laptop", "Laptop")], App.IsLaptop ? "Laptop" : "PC", d =>
+            {
+                App.Settings.DeviceType = d;
+                Save();
+                BuildNav();
+                ShellHost.Current?.Rebuild();
+            }), "Laptop zeigt Akku in der Menüleiste und die Batterie-Einstellungen.")));
+        _content.Children.Add(Group(BackupRow(),
+            Row("Einstellungsdatei", Btn("Im Ordner zeigen", () =>
+            {
+                if (File.Exists(AppPaths.KeptSettingsFile)) System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{AppPaths.KeptSettingsFile}\"")?.Dispose();
+            }), "Einstellungen.json im Programmordner – bleibt beim Deinstallieren und Neuinstallieren erhalten.")));
+    }
+
+    /// <summary>Einstellungen werden jeden Tag automatisch gesichert – hier lässt sich ein älterer Stand zurückholen.</summary>
+    private UIElement BackupRow()
+    {
+        var backups = SettingsStore.Backups();
+        if (backups.Count == 0) return Row("Sicherung", Btn("Jetzt sichern", () => { Save(); SettingsStore.BackupNow(); Render("general"); }), "Deine Einstellungen werden jeden Tag automatisch gesichert.");
+        var pick = new ComboBox { Width = 190, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var b in backups) pick.Items.Add(new ComboBoxItem { Content = Path.GetFileNameWithoutExtension(b).Replace("settings-", ""), Tag = b });
+        pick.SelectedIndex = 0;
+        var load = Btn("Laden", () =>
+        {
+            if (pick.SelectedItem is not ComboBoxItem { Tag: string file }) return;
+            if (GlassDesk.App.Windows.MacAlert.Ask(this, Loc.T("Sicherung laden?"), Loc.T("GlassDesk übernimmt diesen Stand und startet neu. Der aktuelle Stand wird vorher gesichert."), Loc.T("Laden"), Loc.T("Abbrechen")))
+                App.RestoreSettings(file);
+        });
+        load.Margin = new Thickness(8, 0, 0, 0);
+        return Row("Sicherung", new StackPanel { Orientation = Orientation.Horizontal, Children = { pick, load } }, "Wird jeden Tag automatisch angelegt – nichts davon wird gelöscht.");
+    }
+
+    /// <summary>Nur auf dem Laptop sichtbar: Akku und Energie. Geschaltet wird in Windows selbst.</summary>
+    private void BatteryPage()
+    {
+        if (!PowerInfo.HasBattery)
+        {
+            _content.Children.Add(Group(Row("Akku", Value("Kein Akku gefunden"), "Unter Allgemein → Gerät kannst du auf „PC“ umstellen.")));
+            return;
+        }
+        var (level, charging, left) = PowerInfo.Read();
+        _content.Children.Add(Group(
+            Row("Ladestand", Value($"{level * 100:0} %")),
+            Row("Stromquelle", Value(charging ? "Netzteil" : "Akku")),
+            Row("Restlaufzeit", Value(left is { } t ? $"{(int)t.TotalHours}:{t.Minutes:00} h" : charging ? "Wird geladen" : "Wird berechnet …"))));
+        _content.Children.Add(Group(
+            Row("Energiesparmodus", Btn("Öffnen", () => ShellActions.Launch("ms-settings:batterysaver")), "Wird in den Windows-Einstellungen geschaltet."),
+            Row("Energie & Akku", Btn("Öffnen", () => ShellActions.Launch("ms-settings:powersleep")), "Bildschirm aus, Standby und Energiemodus.")));
     }
 
     private void About() => _content.Children.Add(Group(
@@ -620,19 +681,44 @@ public sealed class SettingsWindow : GlassWindow
 
     private void Login()
     {
-        var exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "GlassDesk.exe");
-        bool autostart = WindowsSettings.ReadRunValue(AppPaths.AutostartValueName) is not null;
-        _content.Children.Add(Group(Row("Beim Anmelden starten", Toggle(autostart, on =>
+        var st = App.Settings.Startup;
+        bool on = st.StartWithWindows == true;
+        _content.Children.Add(Group(Row("Mit Windows starten", Toggle(on, v =>
         {
-            try
-            {
-                if (on) WindowsSettings.WriteRunValue(AppPaths.AutostartValueName, $"\"{exe}\"");
-                else WindowsSettings.RemoveRunValue(AppPaths.AutostartValueName);
-                Log.Info($"Autostart {(on ? "aktiviert" : "deaktiviert")}");
-            }
+            st.StartWithWindows = v;
+            try { App.SetAutostart(v); }
             catch (Exception ex) { MacAlert.Show(this, "Autostart", ex.Message, AlertKind.Warning); }
+            Save();
             Render("login");
-        }), "Halte beim Anmelden Shift gedrückt für den abgesicherten Start.")));
+        }), "Nach dem Anmelden bei Windows startet GlassDesk direkt im macOS-Design.")));
+        if (!on) return;
+
+        var delayText = new TextBlock { Text = $"{st.DelaySeconds} s", Width = 36, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
+        var delay = SliderFor(0, 30, st.DelaySeconds, v => { st.DelaySeconds = (int)Math.Round(v); delayText.Text = $"{st.DelaySeconds} s"; Save(); }, 160);
+        _content.Children.Add(Group(
+            Row("Sicherer Start", Toggle(st.SafeStart, v => { st.SafeStart = v; Save(); Render("login"); }),
+                "Im abgesicherten Modus von Windows oder wenn die letzten zwei Starts nicht fertig geworden sind, lädt GlassDesk nur das Symbol im Infobereich – Windows bleibt dann ganz normal."),
+            Row("Wartezeit beim Start", new StackPanel { Orientation = Orientation.Horizontal, Children = { delayText, delay } },
+                "0 s = sofort nach dem Anmelden. Die Sicherheitsprüfung selbst dauert nur Millisekunden. Shift gedrückt halten = abgesicherter Start.")));
+        if (!st.SafeStart) delay.IsEnabled = false;
+
+        bool weInstalled = WallpaperEngine.IsInstalled;
+        var weToggle = Toggle(st.StartWallpaperEngine, v =>
+        {
+            st.StartWallpaperEngine = v;
+            if (v && App.Settings.Desktop.WallpaperSource != "WallpaperEngine")
+            {
+                App.Settings.Desktop.WallpaperSource = "WallpaperEngine"; // sonst wäre der Hintergrund gar nicht zu sehen
+                WallpaperService.Invalidate();
+                ShellHost.Current?.Rebuild();
+            }
+            Save();
+            Render("login");
+        });
+        weToggle.IsEnabled = weInstalled;
+        _content.Children.Add(Group(Row("Wallpaper Engine mitstarten", weToggle,
+            weInstalled ? "Startet Wallpaper Engine vor GlassDesk, damit der bewegte Hintergrund gleich im macOS-Design da ist."
+                        : "Wallpaper Engine ist nicht installiert.")));
     }
 
     private void Recovery() => _content.Children.Add(Group(
@@ -693,6 +779,46 @@ public sealed class SettingsWindow : GlassWindow
 
     private void Wallpapers()
     {
+        var desk = App.Settings.Desktop;
+        void SetSource(string source)
+        {
+            if (desk.WallpaperSource == source) return;
+            desk.WallpaperSource = source;
+            Save();
+            WallpaperService.Invalidate();
+            ShellHost.Current?.Rebuild();
+        }
+        string status = !WallpaperEngine.IsInstalled ? "Wallpaper Engine ist nicht installiert."
+            : !WallpaperEngine.IsRunning ? "Wallpaper Engine läuft gerade nicht – starte es, dann wird sein Hintergrund angezeigt."
+            : "Der bewegte Hintergrund von Wallpaper Engine scheint durch. Die Glasflächen nehmen dessen Farben an.";
+        _content.Children.Add(Group(
+            Row("Quelle", Segmented([("GlassDesk-Bilder", "GlassDesk"), ("Wallpaper Engine", "WallpaperEngine")], desk.WallpaperSource, v => { SetSource(v); Render("wallpaper"); }),
+                desk.WallpaperSource == "WallpaperEngine" ? status : "Ein eigenes Bild aus deinen Ordnern.")));
+        if (desk.WallpaperSource == "WallpaperEngine" && WallpaperEngine.IsRunning)
+        {
+            _content.Children.Add(Group(Row("Hintergrund wechseln", Btn("Wallpaper Engine öffnen", () =>
+            {
+                var exe = WallpaperEngine.InstallDir() is { } dir ? Path.Combine(dir, Environment.Is64BitOperatingSystem ? "wallpaper64.exe" : "wallpaper32.exe") : null;
+                if (exe is not null && File.Exists(exe)) ShellActions.Launch(exe);
+            }), "Wähle das Bild in Wallpaper Engine – GlassDesk passt sich automatisch an.")));
+            var restore = Btn("Original zurückholen", async () =>
+            {
+                desk.LockScreenFromWallpaperEngine = false; Save();
+                var err = await LockScreenService.RestoreAsync();
+                MacAlert.Show(this, "Sperrbildschirm", err ?? "Das vorherige Bild ist wieder eingestellt.", err is null ? AlertKind.Info : AlertKind.Warning);
+                Render("wallpaper");
+            });
+            restore.IsEnabled = LockScreenService.HasOriginal;
+            _content.Children.Add(Group(
+                Row("Auch als Sperrbildschirm", Toggle(desk.LockScreenFromWallpaperEngine, async on =>
+                {
+                    desk.LockScreenFromWallpaperEngine = on; Save();
+                    if (on && await LockScreenService.ApplyWallpaperEngineAsync() is { } err) MacAlert.Show(this, "Sperrbildschirm", err, AlertKind.Warning);
+                    Render("wallpaper");
+                }), "Das Bild vom Hauptmonitor erscheint beim Einschalten des PCs auf dem Windows-Sperrbildschirm (als Standbild). Wechselst du in Wallpaper Engine, zieht es mit."),
+                Row("Sperrbildschirm vorher", restore, "Das ursprüngliche Bild wurde beim ersten Mal gesichert.")));
+            return;
+        }
         var current = WallpaperService.ResolvePath(App.Settings.Desktop);
         var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
         FrameworkElement Card(string title, ImageSource? image, bool selected, Action pick)
@@ -700,13 +826,13 @@ public sealed class SettingsWindow : GlassWindow
             var frame = new Border { Width = 168, Height = 100, CornerRadius = new CornerRadius(10), ClipToBounds = true, BorderThickness = new Thickness(3), Child = new Image { Source = image, Stretch = Stretch.UniformToFill } };
             frame.SetResourceReference(Border.BorderBrushProperty, selected ? "AccentBrush" : "SeparatorBrush");
             var card = new StackPanel { Margin = new Thickness(0, 0, 14, 14), Cursor = Cursors.Hand, Children = { frame, new TextBlock { Text = title, Style = (Style)FindResource("CaptionText"), Margin = new Thickness(4, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 168 } } };
-            card.MouseLeftButtonUp += (_, _) => { pick(); Render("wallpaper"); };
+            card.MouseLeftButtonUp += (_, _) => { SetSource("GlassDesk"); pick(); Render("wallpaper"); };
             return card;
         }
         foreach (var file in WallpaperService.AvailableWallpapers().Take(40))
         {
             var f = file;
-            wrap.Children.Add(Card(Path.GetFileNameWithoutExtension(file), IconService.LoadImageFile(file, 336), string.Equals(file, current, StringComparison.OrdinalIgnoreCase), () => WallpaperService.SetWallpaper(f)));
+            wrap.Children.Add(Card(WallpaperService.DisplayName(file), IconService.LoadImageFile(file, 336), string.Equals(file, current, StringComparison.OrdinalIgnoreCase), () => WallpaperService.SetWallpaper(f)));
         }
         _content.Children.Add(wrap);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -741,6 +867,11 @@ public sealed class SettingsWindow : GlassWindow
             Row("Vergrößerung", Toggle(d.Magnification, on => { d.Magnification = on; Save(); RebuildShellSoon(); })),
             Row("Stärke der Vergrößerung", SliderFor(1.05, DockWindow.MaxMagnification, Math.Clamp(d.MagnifiedSize / d.IconSize, 1.05, DockWindow.MaxMagnification), v => { d.MagnifiedSize = Math.Round(d.IconSize * v); Save(); RebuildShellSoon(); }), "Höchstens das 1,5-Fache."),
             Row("Lange Leiste", Toggle(d.LongBar, on => { d.LongBar = on; Save(); RebuildShellSoon(); })),
+            Row("App-Symbole", Segmented([("Wie die App", "Original"), ("Angepasst", "Angepasst"), ("macOS-Kacheln", "Kacheln")], d.IconStyle, v =>
+            {
+                d.IconStyle = v; IconArt.Style = v; Save();
+                IconService.ReloadAssets(); ShellHost.Current?.Rebuild();
+            }), "„Wie die App“ zeigt jedes Symbol unverändert, „Angepasst“ schneidet nur Ränder ab, „macOS-Kacheln“ setzt alle Logos auf runde Kacheln."),
             Row("Punkte unter geöffneten Apps", Toggle(d.ShowRunningIndicators, on => { d.ShowRunningIndicators = on; Save(); ShellHost.Current?.RefreshDock(); })),
             Row("Dock auf Monitor", monitor),
             Row("Dock zurücksetzen", Btn("Zurücksetzen", () => { d.Pinned = null; d.HiddenWindowsPins.Clear(); Save(); ShellHost.Current?.RefreshDock(); }), "Zeigt wieder alle in Windows angehefteten Apps.")));

@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 
 namespace GlassDesk.App.Services;
 
@@ -39,4 +39,6 @@ public static class MediaHub
     public static Task<bool> PlayPauseAsync() => _service?.PlayPauseAsync() ?? Task.FromResult(false);
     public static Task<bool> NextAsync() => _service?.NextAsync() ?? Task.FromResult(false);
     public static Task<bool> PreviousAsync() => _service?.PreviousAsync() ?? Task.FromResult(false);
+    public static Task SwitchAsync(int delta) => _service?.SwitchAsync(delta) ?? Task.CompletedTask;
+    public static Task<bool> SeekAsync(TimeSpan position) => _service?.SeekAsync(position) ?? Task.FromResult(false);
 }
