@@ -27,11 +27,11 @@ Das Setup ist jetzt ein normales C#-Programm ohne Skripte. Alles steht in [`inst
 | Zeile | Was passiert |
 |---|---|
 | 16 | Der einzige Registry-Schlüssel, den das Setup anlegt: `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\GlassDesk` (nur für den eigenen Benutzer, keine Adminrechte) |
-| 39, 74–82 | Läuft GlassDesk schon, wird es über ein eigenes Ereignis (`Local\GlassDesk.Shutdown`) gebeten, sich sauber zu beenden. Kein Prozess wird gewaltsam beendet. |
-| 49–52 | Das Programm wird mit `ZipArchive` aus der Setup-Datei nach `%LocalAppData%\Programs\GlassDesk` entpackt. Kein Temp-Ordner, kein Skript. |
-| 55, 108–121 | Eintrag unter „Apps“ in den Windows-Einstellungen, damit man GlassDesk normal deinstallieren kann |
-| 57 | Erst nach einer Rückfrage wird `GlassDesk.exe` gestartet |
-| 96 | Verknüpfungen im Startmenü über die normale Windows-Schnittstelle `WScript.Shell` |
+| 35, 74–85 | Läuft GlassDesk schon, wird es über ein eigenes Ereignis (`Local\GlassDesk.Shutdown`) gebeten, sich sauber zu beenden. Kein Prozess wird gewaltsam beendet. |
+| 50–51 | Das Programm wird mit `ZipArchive` aus der Setup-Datei nach `%LocalAppData%\Programs\GlassDesk` entpackt. Kein Temp-Ordner, kein Skript. |
+| 110–123 | Eintrag unter „Apps“ in den Windows-Einstellungen, damit man GlassDesk normal deinstallieren kann |
+| `SetupWizard.cs` 210 | Erst nach einer Rückfrage wird `GlassDesk.exe` gestartet |
+| 98 | Verknüpfungen im Startmenü über die normale Windows-Schnittstelle `WScript.Shell` |
 
 Was das Setup **nicht** macht:
 
@@ -40,11 +40,11 @@ Was das Setup **nicht** macht:
 - keine Dienste, keine Treiber, keine geplanten Aufgaben, kein Eintrag in `HKLM`
 - keine Internetverbindung
 
-Die Deinstallation steckt in [`src/GlassDesk.Recovery/Uninstaller.cs`](../src/GlassDesk.Recovery/Uninstaller.cs). Sie stellt zuerst Windows wieder her, löscht dann den Autostart-Eintrag (Zeile 37) und den Uninstall-Eintrag (Zeile 45). Den Programmordner löscht sie nur, wenn er genau `%LocalAppData%\Programs\GlassDesk` ist (Zeile 53). Dafür wird kurz `cmd.exe` gestartet, weil sich ein laufendes Programm nicht selbst löschen kann.
+Die Deinstallation steckt in [`src/GlassDesk.Recovery/Uninstaller.cs`](../src/GlassDesk.Recovery/Uninstaller.cs). Sie stellt zuerst Windows wieder her, löscht dann den Autostart-Eintrag (Zeile 37) und den Uninstall-Eintrag (Zeile 45). Den Programmordner löscht sie nur, wenn er genau `%LocalAppData%\Programs\GlassDesk` ist (Zeile 52). Dafür wird kurz `cmd.exe` gestartet, weil sich ein laufendes Programm nicht selbst löschen kann.
 
 ## Was GlassDesk selbst macht
 
-GlassDesk.exe ändert nur Einstellungen des eigenen Benutzers (HKCU) und stellt sie beim Beenden zurück. Es nutzt keine Tastatur- oder Maus-Hooks, lädt keinen Code in andere Programme und liest keinen fremden Speicher. Die einzige Netzwerkanfrage ist das Wetter-Widget, und das nur, wenn man selbst eine Stadt einträgt.
+GlassDesk.exe ändert nur Einstellungen des eigenen Benutzers (HKCU) und stellt sie beim Beenden zurück. Daneben läuft ein kleiner zweiter Prozess (`GlassDesk.Recovery.exe --watch-now`), der nur auf das Ende von GlassDesk wartet und Windows nach einem Absturz zurückstellt. Es nutzt keine Tastatur- oder Maus-Hooks, lädt keinen Code in andere Programme und liest keinen fremden Speicher. Die einzige Netzwerkanfrage ist das Wetter-Widget, und das nur, wenn man selbst eine Stadt einträgt.
 
 ## Selbst prüfen
 

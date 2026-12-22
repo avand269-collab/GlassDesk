@@ -162,11 +162,13 @@ public partial class App : Application
 
         _ownsSession = true;
         base.OnStartup(e);
+        GlassDesk.Interop.ShellNative.OnError = (text, ex) => Log.Warn(text, ex);
         Log.Info("GlassDesk startet.");
 
         try
         {
             WindowsStateService.BeginSession();
+            StartWatcher();
             // Für echtes Glas nötig; wird beim Beenden auf den vorherigen Wert zurückgesetzt
             if (GlassDesk.Interop.WindowsSettings.ReadPersonalize("EnableTransparency") != 1)
             {
@@ -364,6 +366,21 @@ public partial class App : Application
         Log.Warn("Not-Aus ausgelöst.");
         EmergencyRestore();
         Shutdown();
+    }
+
+    /// <summary>
+    /// Kleiner eigener Prozess, der nur auf das Ende von GlassDesk wartet. Bei einem Absturz kann GlassDesk
+    /// nichts mehr selbst zurückstellen – Mauszeiger und Desktopsymbole blieben sonst verändert.
+    /// </summary>
+    private static void StartWatcher()
+    {
+        try
+        {
+            var exe = AppPaths.RecoveryExePath;
+            if (!File.Exists(exe)) { Log.Warn("Wiederherstellungs-App fehlt – nach einem Absturz stellt sich Windows nicht von selbst zurück."); return; }
+            Process.Start(new ProcessStartInfo(exe, ["--watch", Environment.ProcessId.ToString()]) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+        }
+        catch (Exception ex) { Log.Warn("Absturzschutz nicht gestartet", ex); }
     }
 
     private static bool _restored;

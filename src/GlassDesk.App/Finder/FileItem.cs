@@ -140,7 +140,7 @@ public sealed class FileItem : INotifyPropertyChanged
         [".zip"] = "ZIP-Archiv", [".rar"] = "RAR-Archiv", [".7z"] = "7-Zip-Archiv", [".iso"] = "Datenträgerabbild",
         [".jpg"] = "JPEG-Bild", [".jpeg"] = "JPEG-Bild", [".png"] = "PNG-Bild", [".gif"] = "GIF-Bild", [".webp"] = "WebP-Bild",
         [".heic"] = "HEIC-Bild", [".bmp"] = "BMP-Bild", [".svg"] = "SVG-Grafik",
-        [".mp3"] = "MP3-Audio", [".wav"] = "WAV-Audio", [".flac"] = "FLAC-Audio", [".m4a"] = "MPEG-4-Audio",
+        [".flp"] = "Musikprojekt", [".als"] = "Musikprojekt", [".mid"] = "MIDI-Datei", [".mp3"] = "MP3-Audio", [".wav"] = "WAV-Audio", [".flac"] = "FLAC-Audio", [".m4a"] = "MPEG-4-Audio",
         [".mp4"] = "MPEG-4-Film", [".mov"] = "QuickTime-Film", [".mkv"] = "Matroska-Video", [".avi"] = "AVI-Video",
         [".exe"] = "Programm", [".msi"] = "Installationspaket", [".lnk"] = "Verknüpfung", [".url"] = "Internet-Verknüpfung",
         [".html"] = "HTML-Dokument", [".py"] = "Python-Skript", [".cs"] = "C#-Quelltext", [".js"] = "JavaScript", [".ps1"] = "PowerShell-Skript",

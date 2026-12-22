@@ -56,6 +56,8 @@ public static class FileOps
     /// <summary>Kopiert oder verschiebt Dateien/Ordner nach targetDir (Windows zeigt Fortschritt und Konflikte).</summary>
     public static void Transfer(IEnumerable<string> sources, string targetDir, bool move)
     {
+        var moved = new List<(string From, string To)>();
+        var created = new List<string>();
         foreach (var src in sources)
         {
             try
@@ -67,6 +69,7 @@ public static class FileOps
                     if (move) continue; // in denselben Ordner verschieben = nichts tun
                     dest = UniqueName(targetDir, name, " Kopie");
                 }
+                bool existed = FileUndo.Exists(dest);
                 if (Directory.Exists(src))
                 {
                     if (dest.StartsWith(src.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
@@ -82,10 +85,16 @@ public static class FileOps
                     if (move) FileSystem.MoveFile(src, dest, UIOption.AllDialogs, UICancelOption.DoNothing);
                     else FileSystem.CopyFile(src, dest, UIOption.AllDialogs, UICancelOption.DoNothing);
                 }
-                Log.Info($"{(move ? "Verschoben" : "Kopiert")}: {src} → {dest}");
+                // Im Konfliktdialog kann man abbrechen oder zusammenführen: nur Eindeutiges lässt sich widerrufen
+                bool done = FileUndo.Exists(dest) && !(move && FileUndo.Exists(src));
+                Log.Info($"{(!done ? "Abgebrochen oder unvollständig" : move ? "Verschoben" : "Kopiert")}: {src} → {dest}");
+                if (!done || existed) continue;
+                if (move) moved.Add((src.TrimEnd('\\'), dest)); else created.Add(dest);
             }
             catch (Exception ex) { Error($"„{Path.GetFileName(src)}“ konnte nicht {(move ? "verschoben" : "kopiert")} werden", ex); }
         }
+        FileUndo.Moved("Verschieben", moved);
+        FileUndo.Created("Kopieren", created);
     }
 
     public static void Duplicate(IEnumerable<string> paths)
@@ -115,19 +124,25 @@ public static class FileOps
         var what = paths.Count == 1 ? $"„{Path.GetFileName(paths[0].TrimEnd('\\'))}“" : $"{paths.Count} Objekte";
         var trash = Services.IconService.GetTrashIcon(full: true);
         var icon = trash.Wait(400) ? trash.Result : null;
-        if (!Windows.MacAlert.Ask(owner, $"{what} in den Papierkorb legen?", "Du kannst sie dort jederzeit wiederherstellen.",
-                "In den Papierkorb", destructive: true, icon: icon)) return false;
+        bool bin = paths.All(FileUndo.HasRecycleBin);
+        if (!(bin
+            ? Windows.MacAlert.Ask(owner, $"{what} in den Papierkorb legen?", "Du kannst sie dort jederzeit wiederherstellen.", "In den Papierkorb", destructive: true, icon: icon)
+            : Windows.MacAlert.Ask(owner, $"{what} endgültig löschen?", "Auf diesem Laufwerk gibt es keinen Papierkorb. Das lässt sich nicht widerrufen.", "Endgültig löschen", destructive: true, icon: icon))) return false;
 
+        var gone = new List<string>();
         foreach (var p in paths)
         {
             try
             {
                 if (Directory.Exists(p)) FileSystem.DeleteDirectory(p, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
                 else if (File.Exists(p)) FileSystem.DeleteFile(p, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
-                Log.Info($"In den Papierkorb: {p}");
+                if (FileUndo.Exists(p)) { Log.Warn($"Nicht gelöscht: {p}"); continue; }
+                if (FileUndo.HasRecycleBin(p)) gone.Add(p.TrimEnd('\\'));
+                Log.Info($"{(FileUndo.HasRecycleBin(p) ? "In den Papierkorb" : "Endgültig gelöscht")}: {p}");
             }
             catch (Exception ex) { Error($"„{Path.GetFileName(p)}“ konnte nicht in den Papierkorb gelegt werden", ex); }
         }
+        FileUndo.Trashed(gone);
         return true;
     }
 
@@ -159,6 +174,7 @@ public static class FileOps
             }
             else File.Move(path, dest);
             Log.Info($"Umbenannt: {path} → {dest}");
+            FileUndo.Moved("Umbenennen", [(path.TrimEnd('\\'), dest)]);
             return dest;
         }
         catch (Exception ex) { Error("Umbenennen fehlgeschlagen", ex); return null; }

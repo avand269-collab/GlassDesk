@@ -12,10 +12,11 @@ namespace GlassDesk.App.Services;
 public sealed class ShakeCursor : IDisposable
 {
     private const double BaseSize = 32, BigSize = 104;
-    private static readonly TimeSpan Idle = TimeSpan.FromMilliseconds(40), Animating = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan Idle = TimeSpan.FromMilliseconds(40), Resting = TimeSpan.FromMilliseconds(120), Animating = TimeSpan.FromMilliseconds(16);
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Background) { Interval = Idle };
     private readonly Queue<DateTime> _flips = new();
-    private int _lastX, _direction, _travel, _applied;
+    private int _lastX, _lastY, _direction, _travel, _applied;
+    private DateTime _lastMove;
     private double _size = BaseSize;
     private DateTime _lastShake;
 
@@ -34,6 +35,8 @@ public sealed class ShakeCursor : IDisposable
         int dx = p.X - _lastX;
         _lastX = p.X;
         var now = DateTime.Now;
+        if (dx != 0 || p.Y != _lastY) _lastMove = now;
+        _lastY = p.Y;
         int dir = Math.Sign(dx);
         if (dir != 0 && dir == _direction) _travel += Math.Abs(dx);
         else if (dir != 0)
@@ -47,7 +50,7 @@ public sealed class ShakeCursor : IDisposable
 
         bool shaking = (now - _lastShake).TotalMilliseconds < 260;
         double target = shaking ? BigSize : BaseSize;
-        if (_applied == 0 && !shaking) { _timer.Interval = Idle; return; }
+        if (_applied == 0 && !shaking) { SetPace(now - _lastMove > TimeSpan.FromSeconds(1) ? Resting : Idle); return; } // ruht die Maus, seltener nachsehen
 
         _timer.Interval = Animating;
         // Wachsen geht zügig, Schrumpfen läuft bewusst langsamer und weich aus
@@ -56,6 +59,8 @@ public sealed class ShakeCursor : IDisposable
         int rounded = (int)Math.Round(_size / 2) * 2;
         if (rounded != _applied) Apply(rounded);
     }
+
+    private void SetPace(TimeSpan pace) { if (_timer.Interval != pace) _timer.Interval = pace; }
 
     private void Apply(int size)
     {

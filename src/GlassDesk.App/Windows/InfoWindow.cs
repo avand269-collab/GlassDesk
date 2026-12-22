@@ -177,7 +177,12 @@ public sealed class InfoWindow : GlassWindow
             }, cts.Token);
         }
         catch (OperationCanceledException) { return; }
-        catch (Exception) { }
+        catch (Exception ex)
+        {
+            Log.Warn($"Ordnergröße nicht lesbar: {_path}", ex);
+            if (_sizeValue is not null) _sizeValue.Text = Loc.T("Nicht verfügbar"); // keine halbe Summe als Ergebnis ausgeben
+            return;
+        }
         if (_sizeValue is not null) _sizeValue.Text = $"{SizeLine(bytes)}\n{files:N0} {Loc.T("Dateien")}, {folders:N0} {Loc.T("Ordner")}";
     }
 

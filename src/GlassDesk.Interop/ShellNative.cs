@@ -5,6 +5,9 @@ namespace GlassDesk.Interop;
 /// <summary>Windows-Standardfunktionen für Dateien und Fenster.</summary>
 public static class ShellNative
 {
+    /// <summary>Meldet Fehler an das Protokoll der Anwendung.</summary>
+    public static Action<string, Exception>? OnError { get; set; }
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern bool SHObjectProperties(nint hwnd, uint type, string name, string? page);
 
@@ -46,6 +49,36 @@ public static class ShellNative
             return text;
         }
         catch (Exception) { return null; }
+    }
+
+    // ---------- Datenobjekt zum Ziehen, wie es der Explorer anbietet ----------
+
+    [ComImport, Guid("b63ea76d-1f85-456f-a19c-48159efa858b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemArray
+    {
+        [PreserveSig] int BindToHandler(nint ctx, ref Guid handler, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out System.Runtime.InteropServices.ComTypes.IDataObject result);
+    }
+
+    [DllImport("shell32.dll")] private static extern int SHCreateShellItemArrayFromIDLists(uint count, [MarshalAs(UnmanagedType.LPArray)] nint[] pidls, out IShellItemArray items);
+
+    public static System.Runtime.InteropServices.ComTypes.IDataObject? CreateDataObject(IReadOnlyList<string> paths)
+    {
+        var pidls = new List<nint>();
+        try
+        {
+            foreach (var p in paths)
+            {
+                if (SHParseDisplayName(p, 0, out var pidl, 0, out _) != 0) return null;
+                pidls.Add(pidl);
+            }
+            if (pidls.Count == 0 || SHCreateShellItemArrayFromIDLists((uint)pidls.Count, pidls.ToArray(), out var items) != 0) return null;
+            var handler = new Guid("b8c0bd9f-ed24-455c-83e6-d5390c4fe8c4"); // BHID_DataObject
+            var iid = typeof(System.Runtime.InteropServices.ComTypes.IDataObject).GUID;
+            int hr = items.BindToHandler(0, ref handler, ref iid, out var data);
+            Marshal.ReleaseComObject(items);
+            return hr == 0 ? data : null;
+        }
+        finally { foreach (var p in pidls) CoTaskMemFree(p); }
     }
 
     // ---------- Das echte Windows-Kontextmenü ----------
@@ -135,7 +168,7 @@ public static class ShellNative
                 cm.InvokeCommand(ref info);
             }
         }
-        catch (Exception) { }
+        catch (Exception ex) { OnError?.Invoke("Befehl aus dem Windows-Menü fehlgeschlagen", ex); }
         finally
         {
             if (hook is not null) source?.RemoveHook(hook);

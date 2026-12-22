@@ -28,6 +28,8 @@ public sealed class WindowTracker : IDisposable
     public event Action<nint, bool>? ForegroundChanged; // hwnd, isOwnProcess
     /// <summary>Für die Taskleisten-Steuerung: ein Fenster wurde eingeblendet.</summary>
     public event Action<nint>? WindowShown;
+    /// <summary>Windows hat ein Fenster ein- oder ausgeblendet, ohne es zu schließen (Startmenü, Suche).</summary>
+    public event Action<nint>? WindowCloakChanged;
     /// <summary>Ein Fenster wurde fertig verschoben oder in der Größe geändert.</summary>
     public event Action<nint>? WindowMoved;
 
@@ -52,14 +54,19 @@ public sealed class WindowTracker : IDisposable
             ForegroundChanged?.Invoke(hwnd, own);
         }
         if (type == WinEvents.EVENT_OBJECT_SHOW) WindowShown?.Invoke(hwnd);
+        if (type is WinEvents.EVENT_OBJECT_CLOAKED or WinEvents.EVENT_OBJECT_UNCLOAKED) WindowCloakChanged?.Invoke(hwnd);
         if (type == WinEvents.EVENT_SYSTEM_MOVESIZEEND) { WindowMoved?.Invoke(hwnd); return; }
 
         _debounce.Stop();
         _debounce.Start();
     }
 
+    /// <summary>Startmenü, Suche, Alt+Tab usw. sind kein aktives Programm – das bisherige bleibt gemerkt.</summary>
+    public ForegroundKind KindOf(nint hwnd) => ForegroundRules.Classify(PathFor(Win.GetProcessId(hwnd)), Native.GetClassName(hwnd));
+
     private void SetExternalForeground(nint hwnd)
     {
+        if (KindOf(hwnd) != ForegroundKind.App) return;
         LastExternalForeground = hwnd;
         LastExternalExe = PathFor(Win.GetProcessId(hwnd));
     }

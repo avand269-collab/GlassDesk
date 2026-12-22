@@ -63,7 +63,8 @@ public sealed class ExplorerBridge
             {
                 _handling.Remove(hwnd);
                 try { ((dynamic)window!).Quit(); } catch (Exception ex) { Log.Warn("Explorer-Fenster nicht geschlossen", ex); }
-                FinderWindow.OpenNew(target);
+                // Win+E meint „zum Dateimanager“: vorhandenes Fenster mit seinen Tabs statt eines leeren
+                if (target == FinderWindow.Home) FinderWindow.Return(); else FinderWindow.OpenNew(target);
             }
             Release(window);
         };

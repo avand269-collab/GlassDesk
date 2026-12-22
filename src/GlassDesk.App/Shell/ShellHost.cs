@@ -48,6 +48,8 @@ public sealed class ShellHost : IDisposable
     public string? ActiveExe { get; private set; }
     public bool ActiveIsDesktop { get; private set; } = true;
     public event Action? ActiveAppChanged;
+    /// <summary>Das aktive Fenster – fremdes Programm oder eigenes (Explore 26, Schreibtisch). Ziel der Menübefehle.</summary>
+    public nint ActiveWindow { get; private set; }
 
     public IReadOnlyList<DesktopWindow> Desktops => _desktops;
     public DesktopWindow? PrimaryDesktop => _desktops.FirstOrDefault(d => d.IsPrimaryDesktop);
@@ -57,8 +59,11 @@ public sealed class ShellHost : IDisposable
         Current = this;
         Tracker = new WindowTracker();
         Tracker.ForegroundChanged += OnForegroundChanged;
+        // Store-Apps bekommen ihren Titel oft erst nach dem Öffnen – dann den Namen oben links nachziehen
+        Tracker.WindowsChanged += RefreshActiveApp;
         Tracker.WindowShown += Taskbar.OnWindowShown;
         Tracker.WindowShown += Explorer.OnWindowShown;
+        Tracker.WindowCloakChanged += h => { if (h == Win.GetForegroundWindow()) UpdateVisibility(); };
         Tracker.WindowShown += h => Application.Current.Dispatcher.BeginInvoke(() => KeepBelowMenuBar(h), DispatcherPriority.Background);
         Tracker.WindowMoved += h => { try { KeepBelowMenuBar(h); } catch (Exception ex) { Log.Error("Fenstergrenze", ex); } };
         _rebuildDebounce.Tick += (_, _) => { _rebuildDebounce.Stop(); Rebuild(); };
@@ -191,9 +196,13 @@ public sealed class ShellHost : IDisposable
 
     // ---------------- Sichtbarkeit: Vollbild, Win-Taste ----------------
 
+    /// <summary>
+    /// Startmenü oder Suche wirklich sichtbar? Nach dem Schließen behalten sie manchmal den Fokus, Windows
+    /// blendet sie aber aus ("cloaked"). Nur auf den Fokus zu schauen ließ Leisten und Dock dann verschwunden.
+    /// </summary>
     private bool IsStartSurface(nint hwnd)
     {
-        if (hwnd == 0) return false;
+        if (hwnd == 0 || Win.IsCloaked(hwnd)) return false;
         var exe = Tracker.PathFor(Win.GetProcessId(hwnd));
         return exe is not null && StartSurfaces.Contains(Path.GetFileNameWithoutExtension(exe), StringComparer.OrdinalIgnoreCase);
     }
@@ -249,6 +258,8 @@ public sealed class ShellHost : IDisposable
         var fg = Win.GetForegroundWindow();
         bool own = fg != 0 && Win.GetProcessId(fg) == (uint)Environment.ProcessId;
         bool start = IsStartSurface(fg);
+        // Maßgeblich ist, was wirklich vorne ist: verpasste oder überholte Meldungen werden hier nachgeholt
+        if (fg != 0 && fg != ActiveWindow) UpdateActiveApp(fg, own);
         Taskbar.ShowTemporarily(start);
 
         bool any = false;
@@ -327,20 +338,37 @@ public sealed class ShellHost : IDisposable
         _island?.RaiseTopmost();
         _dock?.RaiseTopmost();
 
-        if (own)
-        {
-            if (_desktops.Any(d => d.Handle == hwnd)) SetActive("Explore 26", null, desktop: true);
-            else if (Application.Current.Windows.OfType<Window>().FirstOrDefault(w => new System.Windows.Interop.WindowInteropHelper(w).Handle == hwnd) is Design.Controls.GlassWindow gw and not WindowPreview)
-                SetActive(gw is Finder.FinderWindow ? "Explore 26" : gw.Title, null, desktop: true);
-            return;
-        }
-        var exe = Tracker.LastExternalExe;
-        string name = exe is null || exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? Win.GetTitle(hwnd) : AppCatalog.DisplayName(exe);
-        SetActive(string.IsNullOrWhiteSpace(name) ? "Explore 26" : name, exe, desktop: false);
+        UpdateActiveApp(hwnd, own);
     }
 
-    private void SetActive(string name, string? exe, bool desktop)
+    private void RefreshActiveApp()
     {
+        if (!_disposed && ActiveWindow != 0 && !ActiveIsDesktop && Win.IsWindow(ActiveWindow)) UpdateActiveApp(ActiveWindow, own: false);
+    }
+
+    private void UpdateActiveApp(nint hwnd, bool own)
+    {
+        if (own)
+        {
+            if (_desktops.Any(d => d.Handle == hwnd)) SetActive(hwnd, "Explore 26", null, desktop: true);
+            else if (Application.Current.Windows.OfType<Window>().FirstOrDefault(w => new System.Windows.Interop.WindowInteropHelper(w).Handle == hwnd) is Design.Controls.GlassWindow gw and not WindowPreview)
+                SetActive(hwnd, gw is Finder.FinderWindow ? "Explore 26" : gw.Title, null, desktop: true);
+            return;
+        }
+        switch (Tracker.KindOf(hwnd))
+        {
+            case ForegroundKind.Transient: return; // Startmenü & Co.: das Programm darunter bleibt das aktive
+            case ForegroundKind.Desktop: SetActive(hwnd, "Explore 26", null, desktop: true); return;
+        }
+        var exe = Tracker.PathFor(Win.GetProcessId(hwnd));
+        string name = exe is null || exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ? Win.GetTitle(hwnd) : AppCatalog.DisplayName(exe);
+        if (string.IsNullOrWhiteSpace(name)) return; // noch kein Titel – kommt über RefreshActiveApp nach
+        SetActive(hwnd, name, exe, desktop: false);
+    }
+
+    private void SetActive(nint hwnd, string name, string? exe, bool desktop)
+    {
+        ActiveWindow = hwnd;
         if (name == ActiveAppName && exe == ActiveExe && desktop == ActiveIsDesktop) return;
         ActiveAppName = name;
         ActiveExe = exe;

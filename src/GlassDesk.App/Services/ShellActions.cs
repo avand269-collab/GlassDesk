@@ -15,7 +15,8 @@ public static class ShellActions
         {
             if (target.Equals(AppCatalog.Finder, StringComparison.OrdinalIgnoreCase))
             {
-                Finder.FinderWindow.OpenNew();
+                if (!FileManagerSwitch.UsesExplore26) { FileManagerSwitch.OpenInExplorer(Finder.FinderWindow.Home); return true; }
+                Finder.FinderWindow.Return();
                 return true;
             }
             if (target.Equals(AppCatalog.Settings, StringComparison.OrdinalIgnoreCase))
@@ -47,16 +48,58 @@ public static class ShellActions
     /// <summary>Ordner öffnen sich in Explore 26, alles andere mit dem zugehörigen Programm.</summary>
     public static void OpenFile(string path)
     {
-        if (Directory.Exists(path)) { Finder.FinderWindow.OpenNew(path); return; }
+        if (Directory.Exists(path)) { OpenFolder(path); return; }
         if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && AppCatalog.ResolveShortcut(path) is { } t && Directory.Exists(t))
         {
-            Finder.FinderWindow.OpenNew(t);
+            OpenFolder(t);
             return;
         }
         Launch(path);
     }
 
-    public static void RevealInFinder(string path) => Finder.FinderWindow.Reveal(path);
+    private static readonly string[] ProgramExtensions = [".exe", ".com", ".bat", ".cmd"];
+
+    /// <summary>Ein Programm oder eine Verknüpfung darauf – solche Symbole öffnen Dateien, die man auf sie zieht.</summary>
+    public static bool IsProgram(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) path = AppCatalog.ResolveShortcut(path);
+        return path is not null && ProgramExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) && File.Exists(path);
+    }
+
+    /// <summary>Dateien mit diesem Programm öffnen, wie beim Ablegen auf ein Symbol in Windows. Die Dateien bleiben, wo sie sind.</summary>
+    public static bool OpenFilesWith(string program, IReadOnlyList<string> files)
+    {
+        // Immer in Anführungszeichen: Zeichen wie & im Dateinamen dürfen nie als Befehl gelten
+        var info = new ProcessStartInfo(program) { UseShellExecute = true, Arguments = string.Join(" ", files.Select(f => $"\"{f.TrimEnd('\\')}\"")) };
+        if (!program.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) info.WorkingDirectory = Path.GetDirectoryName(program) ?? "";
+        try
+        {
+            Process.Start(info)?.Dispose();
+            Log.Info($"Geöffnet mit {Path.GetFileName(program)}: {files.Count} Datei(en)");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Öffnen mit {program}", ex);
+            if (ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }) return false; // selbst abgebrochen
+            Windows.MacAlert.Show(null, Loc.T("Datei konnte nicht geöffnet werden"), ex.Message);
+            return false;
+        }
+    }
+
+    public static void RevealInFinder(string path)
+    {
+        if (FileManagerSwitch.UsesExplore26) Finder.FinderWindow.Reveal(path);
+        else FileManagerSwitch.OpenInExplorer(path, select: path);
+    }
+
+    /// <summary>Ordner im gewählten Dateimanager öffnen (Explore 26 oder Windows Explorer).</summary>
+    public static void OpenFolder(string path)
+    {
+        if (FileManagerSwitch.UsesExplore26) Finder.FinderWindow.OpenNew(path);
+        else FileManagerSwitch.OpenInExplorer(path);
+    }
 
     public static void RevealInExplorer(string path) => RevealInFinder(path);
 
@@ -154,6 +197,7 @@ public static class ShellActions
             var path = Path.Combine(parent, "Neuer Ordner");
             for (int i = 2; Directory.Exists(path) || File.Exists(path); i++) path = Path.Combine(parent, $"Neuer Ordner {i}");
             Directory.CreateDirectory(path);
+            Finder.FileUndo.Created("Neuer Ordner", [path]);
             return path;
         }
         catch (Exception ex)

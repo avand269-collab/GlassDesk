@@ -14,15 +14,14 @@ public static class Taskbar
 
     public static IReadOnlyList<nint> FindTaskbars()
     {
+        // Gezielt nach den beiden Klassen fragen: das läuft regelmäßig, alle Fenster durchzugehen wäre viel teurer
         var list = new List<nint>();
-        Native.EnumWindows((h, _) =>
-        {
-            var cls = Native.GetClassName(h);
-            if (cls is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") list.Add(h);
-            return true;
-        }, 0);
+        foreach (var cls in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+            for (nint h = FindWindowEx(0, 0, cls, null); h != 0; h = FindWindowEx(0, h, cls, null)) list.Add(h);
         return list;
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindowEx(nint parent, nint after, string? cls, string? title);
 
     /// <returns>Anzahl der Taskleisten, die danach im gewünschten Zustand sind, und Gesamtzahl.</returns>
     public static (int ok, int total) SetVisible(bool visible)

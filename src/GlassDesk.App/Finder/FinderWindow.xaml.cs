@@ -31,8 +31,10 @@ public partial class FinderWindow : GlassWindow
     public static IReadOnlyList<FinderWindow> All => OpenWindows;
     public static event Action? WindowsChanged;
 
-    private static bool _showPreview, _showHidden;
-    private static string _viewMode = "Icons";
+    // Jedes Fenster hat seine eigene Ansicht; neue Fenster beginnen mit der zuletzt gewählten
+    private static bool _lastPreview, _lastHidden;
+    private bool _showPreview = _lastPreview, _showHidden = _lastHidden;
+    private string _viewMode = "Icons";
 
     private readonly List<Tab> _tabs = new();
     private Tab _tab = null!;
@@ -63,6 +65,8 @@ public partial class FinderWindow : GlassWindow
         InitializeComponent();
         _tab = new Tab { Location = path ?? Home };
         _tabs.Add(_tab);
+        _keepInSession = path is null;
+        Activated += (_, _) => _mostRecent = this;
         _reload.Tick += (_, _) => { _reload.Stop(); Load(keepSelection: true); };
         _clickRename.Tick += (_, _) =>
         {
@@ -76,6 +80,7 @@ public partial class FinderWindow : GlassWindow
         _iconMarquee = NewMarquee(IconView);
         _listMarquee = NewMarquee(ListViewCtl);
         foreach (var view in new ListBox[] { IconView, ListViewCtl, GalleryStrip }) Wire(view);
+        SetUpColumns();
         PreviewKeyDown += OnKey;
         DragOver += OnDragOver;
         Drop += OnDrop;
@@ -91,7 +96,9 @@ public partial class FinderWindow : GlassWindow
         Loaded += (_, _) =>
         {
             OpenWindows.Add(this);
+            _mostRecent ??= this;
             WindowsChanged?.Invoke();
+            SessionChanged();
             HwndSource.FromHwnd(Handle)?.AddHook(DeviceHook);
             BuildSidebar();
             BuildTabs();
@@ -104,11 +111,11 @@ public partial class FinderWindow : GlassWindow
             // In der Liste bedeutet Ziehen weiter "auswählen" – dort wischen Touchpad und Shift+Mausrad
             if (FindScroll(ListViewCtl) is { } rows) _listSwipe = SwipeScroll.Attach(rows, drag: false);
             SetView(_viewMode);
-            PreviewColumn.Width = new GridLength(_showPreview ? 270 : 0);
+            ShowPreviewPane();
             ShowLocation();
             _ = SeedRecentFoldersAsync();
         };
-        Closing += (_, _) => { if (IsReal) NoteRecent(_current); };
+        Closing += (_, _) => { if (OpenWindows.Count == 1 && !_closedJustNow) SaveSession(); if (IsReal) NoteRecent(_current); };
         Closed += (_, _) =>
         {
             _closed = true;
@@ -118,7 +125,10 @@ public partial class FinderWindow : GlassWindow
             _loadCts?.Cancel();
             _searchCts?.Cancel();
             OpenWindows.Remove(this);
+            if (_mostRecent == this) _mostRecent = OpenWindows.LastOrDefault();
+            _closedJustNow = true;
             WindowsChanged?.Invoke();
+            SessionChanged();
             // Listen leeren: Sonst läuft ein interner Aufräum-Zeitgeber der WPF-Listen weiter
             // und hält das geschlossene Fenster samt aller Dateien im Speicher fest.
             foreach (var list in new ItemsControl[] { IconView, ListViewCtl, GalleryStrip }) list.ItemsSource = null;
@@ -215,6 +225,86 @@ public partial class FinderWindow : GlassWindow
         return w;
     }
 
+    // ---------------- Zurückkehren und Tabs merken ----------------
+
+    private static FinderWindow? _mostRecent;
+    private static DispatcherTimer? _sessionTimer;
+    /// <summary>Beim Beenden schließen alle Fenster kurz nacheinander: dann gilt der Stand davor, nicht nur das letzte.</summary>
+    private static bool _closedJustNow;
+    /// <summary>Fenster, die nur für einen einzelnen Ordner aufgingen, überschreiben die gemerkten Tabs nicht.</summary>
+    private bool _keepInSession;
+
+    public static FinderWindow? MostRecent => _mostRecent;
+
+    /// <summary>Zurück zu Explore 26: das zuletzt benutzte Fenster, sonst die gemerkten Fenster mit allen Tabs, sonst ein neues.</summary>
+    public static FinderWindow Return()
+    {
+        if (_mostRecent is { } open)
+        {
+            if (open.WindowState == WindowState.Minimized) Win.Activate(open.Handle);
+            open.Activate();
+            open.Dispatcher.BeginInvoke(() => { if (open.Handle != 0) Win.Activate(open.Handle); }, DispatcherPriority.Loaded);
+            return open;
+        }
+        FinderWindow? last = null;
+        foreach (var s in App.Settings.Finder.Session.Where(s => s.Tabs.Count > 0).ToList()) last = Restore(s);
+        return last ?? OpenNew();
+    }
+
+    private static FinderWindow Restore(FinderSession s)
+    {
+        var w = new FinderWindow { _viewMode = s.ViewMode is "List" or "Columns" or "Gallery" ? s.ViewMode : "Icons" };
+        w._tabs.Clear();
+        foreach (var t in s.Tabs) w._tabs.Add(new Tab { Location = NearestExisting(t) });
+        w._tab = w._tabs[Math.Clamp(s.Active, 0, w._tabs.Count - 1)];
+        if (s.Width >= w.MinWidth && s.Height >= w.MinHeight) { w.Width = s.Width; w.Height = s.Height; }
+        // Nur an die alte Stelle, wenn dort noch ein Bildschirm ist
+        bool visible = s.Left + 80 < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth && s.Left + w.Width - 80 > SystemParameters.VirtualScreenLeft
+            && s.Top >= SystemParameters.VirtualScreenTop && s.Top + 60 < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight;
+        if (visible && s.Width > 0) { w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = s.Left; w.Top = s.Top; }
+        else w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        w.Show();
+        w.Activate();
+        w.Dispatcher.BeginInvoke(() => { if (w.Handle != 0) Win.Activate(w.Handle); }, DispatcherPriority.Loaded);
+        return w;
+    }
+
+    /// <summary>Gibt es den Ordner nicht mehr (USB-Stick ab, gelöscht), der nächste vorhandene darüber, sonst Start.</summary>
+    public static string NearestExisting(string location)
+    {
+        if (location.StartsWith("::") || location.StartsWith(@"\\")) return location; // Netzwerk nicht beim Öffnen abwarten
+        for (string? p = location; !string.IsNullOrEmpty(p); p = Path.GetDirectoryName(p.TrimEnd('\\')))
+            if (Directory.Exists(p)) return p;
+        return Home;
+    }
+
+    public IReadOnlyList<string> TabLocations => _tabs.Select(t => t.Location == SearchResults ? t.SearchBase ?? Home : t.Location).ToList();
+
+    private static void SessionChanged()
+    {
+        if (_sessionTimer is null)
+        {
+            _sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _sessionTimer.Tick += (_, _) => { _sessionTimer.Stop(); _closedJustNow = false; SaveSession(); };
+        }
+        _sessionTimer.Stop();
+        _sessionTimer.Start();
+    }
+
+    /// <summary>Ist kein Fenster mehr offen, bleibt der letzte Stand stehen – genau der kommt beim Zurückkehren wieder.</summary>
+    public static void SaveSession()
+    {
+        var keep = OpenWindows.Where(w => w._keepInSession || w._tabs.Count > 1).ToList();
+        if (keep.Count == 0) return;
+        App.Settings.Finder.Session = keep.Select(w =>
+        {
+            var b = w.WindowState == WindowState.Normal ? new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight) : w.RestoreBounds;
+            if (b.IsEmpty) b = new Rect(0, 0, 0, 0);
+            return new FinderSession { Tabs = w.TabLocations.ToList(), Active = Math.Max(0, w._tabs.IndexOf(w._tab)), ViewMode = w._viewMode, Left = b.Left, Top = b.Top, Width = b.Width, Height = b.Height };
+        }).ToList();
+        App.SaveSettings();
+    }
+
     public static void Reveal(string path)
     {
         var dir = Path.GetDirectoryName(path.TrimEnd('\\'));
@@ -262,6 +352,7 @@ public partial class FinderWindow : GlassWindow
                     Children = { new TextBlock { Text = glyph, Style = (Style)FindResource("SidebarGlyph") }, DriveLabel(name, drive, 140 - indent) },
                 },
             };
+            if (drive is not null) item.Height = 44; // Name, Balken und „… frei“ brauchen drei Zeilen
             item.PreviewMouseDown += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { NewTab(target); e.Handled = true; } };
             item.PreviewMouseRightButtonUp += (_, e) => { SidebarMenu(item, target); e.Handled = true; };
             Sidebar.Items.Add(item);
@@ -384,6 +475,8 @@ public partial class FinderWindow : GlassWindow
     /// <summary>Tabs wie im Finder: gleich breit, Titel mittig, das ✕ erscheint beim Überfahren links.</summary>
     private void BuildTabs()
     {
+        if (_tabs.Count > 1) _keepInSession = true;
+        if (IsLoaded) SessionChanged();
         TabStrip.Children.Clear();
         foreach (var tab in _tabs)
         {
@@ -435,6 +528,7 @@ public partial class FinderWindow : GlassWindow
             {
                 _spring.Stop();
                 e.Handled = true;
+                e.Effects = DragDropEffects.Copy; // siehe OnDrop: nie „verschoben“ melden
                 if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || t.Location.StartsWith("::") || !Directory.Exists(t.Location)) return;
                 bool sameDrive = string.Equals(Path.GetPathRoot(files[0]), Path.GetPathRoot(t.Location), StringComparison.OrdinalIgnoreCase);
                 FileOps.Transfer(files, t.Location, move: sameDrive && !e.KeyStates.HasFlag(DragDropKeyStates.ControlKey));
@@ -558,8 +652,6 @@ public partial class FinderWindow : GlassWindow
         if (addHistory && !Same(_current, target)) { _tab.Back.Push(_current); _tab.Forward.Clear(); }
         // Die "letzten Ordner" ändern sich erst, wenn man einen Ordner wieder verlässt
         var left = _current;
-        if (Same(target, Downloads)) { if (_sortKey == "Name") { _sortKey = "Added"; _sortDesc = true; _autoSort = true; } }
-        else if (_autoSort) { _sortKey = "Name"; _sortDesc = false; _autoSort = false; }
         _tab.Location = target;
         if (!left.StartsWith("::") && !Same(left, target)) NoteRecent(left);
         BuildTabs();
@@ -694,6 +786,8 @@ public partial class FinderWindow : GlassWindow
         if (_pendingSelect is not null) { selected.Add(_pendingSelect); _pendingSelect = null; }
         var target = _current;
         var tab = _tab;
+        // Suchergebnisse sind kein Ordner: neu laden heißt, dieselbe Suche noch einmal ausführen
+        if (target == SearchResults) { if (SearchBox.Text.Trim().Length >= 2) StartDeepSearch(); else Navigate(_tab.SearchBase ?? Home, addHistory: false); return; }
         if (!keepSelection) { _items = new(); ApplyView(); EmptyText.Visibility = Visibility.Collapsed; }
         StatusText.Text = Loc.T("Wird geladen …");
         List<FileItem> items;
@@ -829,25 +923,43 @@ public partial class FinderWindow : GlassWindow
         return list;
     }
 
+    private string? _sortedFor;
+
+    /// <summary>„Downloads“ beginnt mit dem Neuesten – auch nach einem Tabwechsel. Eine eigene Wahl gilt, bis man den Ort wechselt.</summary>
+    private void SortForLocation()
+    {
+        if (_sortedFor is { } last && Same(last, _current)) return;
+        _sortedFor = _current;
+        if (Same(_current, Downloads)) { if (_sortKey == "Name") { _sortKey = "Added"; _sortDesc = true; _autoSort = true; } }
+        else if (_autoSort) { _sortKey = "Name"; _sortDesc = false; _autoSort = false; }
+    }
+
     private IEnumerable<FileItem> Sorted(IEnumerable<FileItem> items)
     {
         if (_current is Home or ThisPc or Network) return items;
         string sort = _current == Gallery ? "Date" : _sortKey;
         bool desc = _current == Gallery || _sortDesc;
         Func<FileItem, object> key = sort switch { "Date" => i => i.Modified, "Added" => i => i.Created, "Size" => i => i.Size, "Kind" => i => i.Kind, "Location" => i => i.Location ?? "", _ => i => i.Name };
-        var ordered = items.OrderByDescending(i => i.IsFolder);
-        return desc ? ordered.ThenByDescending(key, Comparer<object>.Create(Compare)) : ordered.ThenBy(key, Comparer<object>.Create(Compare));
+        // In „Downloads“ zählt nur, was zuletzt dazukam: Ordner stehen dann nicht vorneweg
+        bool mixed = sort is "Added" or "Date" && Same(_current, Downloads);
+        var ordered = items.OrderByDescending(i => !mixed && i.IsFolder);
+        var sorted = desc ? ordered.ThenByDescending(key, Comparer<object>.Create(Compare)) : ordered.ThenBy(key, Comparer<object>.Create(Compare));
+        return sort == "Name" ? sorted : sorted.ThenBy(i => i.Name, Natural); // gleiche Art oder Größe: nach Name
     }
+
+    /// <summary>Wie im Explorer: „Titel 2“ steht vor „Titel 10“.</summary>
+    public static readonly StringComparer Natural = StringComparer.Create(System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.NumericOrdering);
 
     private static int Compare(object? a, object? b) => (a, b) switch
     {
-        (string x, string y) => StringComparer.CurrentCultureIgnoreCase.Compare(x, y),
+        (string x, string y) => Natural.Compare(x, y),
         (IComparable x, _) => x.CompareTo(b),
         _ => 0,
     };
 
     private void ApplyView(ICollection<string>? select = null)
     {
+        SortForLocation();
         var filter = SearchBox.Text.Trim();
         IEnumerable<FileItem> q = _items;
         if (!_showHidden) q = q.Where(i => !i.IsHidden);
@@ -863,6 +975,7 @@ public partial class FinderWindow : GlassWindow
             foreach (var it in _shown.Where(i => select.Contains(i.Path))) lb.SelectedItems.Add(it);
             if (lb.SelectedItem is not null) lb.ScrollIntoView(lb.SelectedItem);
         }
+        ShowSortArrow();
         EmptyText.Visibility = _shown.Count == 0 && _viewMode != "Columns" ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = Loc.T(filter.Length > 0 ? "Keine Treffer." : _current == Network ? "Keine Netzwerkgeräte gefunden." : "Dieser Ordner ist leer.");
         UpdateStatus();
@@ -897,6 +1010,7 @@ public partial class FinderWindow : GlassWindow
     private void SetView(string mode)
     {
         _viewMode = mode;
+        if (IsLoaded) SessionChanged();
         if (App.Settings.Finder.ViewMode != mode) { App.Settings.Finder.ViewMode = mode; App.SaveSettings(); }
         (mode switch { "List" => ViewList, "Columns" => ViewColumns, "Gallery" => ViewGallery, _ => ViewIcons }).IsChecked = true;
         IconView.Visibility = mode == "Icons" ? Visibility.Visible : Visibility.Collapsed;
@@ -904,6 +1018,7 @@ public partial class FinderWindow : GlassWindow
         ColumnScroller.Visibility = mode == "Columns" ? Visibility.Visible : Visibility.Collapsed;
         GalleryView.Visibility = mode == "Gallery" ? Visibility.Visible : Visibility.Collapsed;
         if (mode == "Columns") BuildColumns();
+        if (mode == "List") Dispatcher.BeginInvoke(() => { FillNameColumn(); ShowSortArrow(); }, DispatcherPriority.Loaded);
         if (mode == "Gallery" && GalleryStrip.SelectedIndex < 0 && _shown.Count > 0) GalleryStrip.SelectedIndex = 0;
     }
 
@@ -919,13 +1034,66 @@ public partial class FinderWindow : GlassWindow
     private IEnumerable<string> SelectedPaths() => SelectedItems().Select(i => i.Path);
     private List<string> SelectedFiles() => SelectedItems().Where(i => i.IsRealFile).Select(i => i.Path).ToList();
 
+    private string KeyOf(GridViewColumn col) => col == ColDate ? "Date" : col == ColAdded ? "Added" : col == ColSize ? "Size" : col == ColKind ? "Kind" : col == LocationColumn ? "Location" : "Name";
+
+    private bool _nameFixed;
+
+    /// <summary>Spaltenbreiten wiederherstellen und merken. Der Name füllt den freien Platz, solange man ihn nicht selbst einstellt.</summary>
+    private void SetUpColumns()
+    {
+        var saved = App.Settings.Finder.ColumnWidths;
+        foreach (var col in new[] { ColName, ColDate, ColAdded, ColSize, ColKind })
+            if (saved.TryGetValue(KeyOf(col), out var width) && width is >= 40 and < 2000) { col.Width = width; if (col == ColName) _nameFixed = true; }
+        ListViewCtl.SizeChanged += (_, _) => FillNameColumn();
+        ListViewCtl.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, e) =>
+        {
+            if ((e.OriginalSource as FrameworkElement)?.TemplatedParent is not GridViewColumnHeader { Column: { } col } || col == LocationColumn) return;
+            if (col.ActualWidth < 40) col.Width = 40;
+            App.Settings.Finder.ColumnWidths[KeyOf(col)] = col.ActualWidth;
+            if (col == ColName) _nameFixed = true; else FillNameColumn();
+            App.SaveSettings();
+        }), true);
+    }
+
+    private void FillNameColumn()
+    {
+        if (_nameFixed || ListViewCtl.ActualWidth <= 0) return;
+        double others = new[] { ColDate, ColAdded, ColSize, ColKind, LocationColumn }.Sum(c => c.Width);
+        ColName.Width = Math.Max(200, ListViewCtl.ActualWidth - others - 34);
+    }
+
+    /// <summary>Kleiner Pfeil in der Spalte, nach der sortiert ist.</summary>
+    private void ShowSortArrow()
+    {
+        if (_viewMode != "List") return;
+        foreach (var h in Descendants<GridViewColumnHeader>(ListViewCtl).Where(h => h.Column is not null))
+            h.Tag = KeyOf(h.Column) == _sortKey ? _sortDesc ? "\uE70D" : "\uE70E" : "";
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is T t) yield return t;
+            foreach (var d in Descendants<T>(c)) yield return d;
+        }
+    }
+
     private void ListHeader_Click(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is not GridViewColumnHeader { Column: { } col }) return;
-        var key = (col.Header as string) switch { "Änderungsdatum" => "Date", "Hinzugefügt am" => "Added", "Größe" => "Size", "Art" => "Kind", "Ort" => "Location", _ => "Name" };
+        var key = KeyOf(col);
         if (_sortKey == key) _sortDesc = !_sortDesc; else { _sortKey = key; _sortDesc = key is "Date" or "Size" or "Added"; }
         _autoSort = false;
         ApplyView(SelectedPaths().ToList());
+    }
+
+    /// <summary>Geschlossen ist die Vorschau wirklich weg, sonst bliebe ihr Knopf mit der Tabulatortaste erreichbar.</summary>
+    private void ShowPreviewPane()
+    {
+        PreviewColumn.Width = new GridLength(_showPreview ? 270 : 0);
+        PreviewPane.Visibility = _showPreview ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void BuildColumns()
@@ -944,6 +1112,7 @@ public partial class FinderWindow : GlassWindow
             SelectionMode = SelectionMode.Extended, Width = 250, ItemsSource = items.ToList(), Tag = folder,
             BorderBrush = (Brush)FindResource("SeparatorBrush"), BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(0, 6, 0, 6),
         };
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled); // sonst wird ein langer Name nie gekürzt
         list.SelectionChanged += Column_SelectionChanged;
         list.PreviewMouseRightButtonDown += View_RightButtonDown;
         list.PreviewMouseLeftButtonDown += Column_LeftDown;
@@ -1059,8 +1228,8 @@ public partial class FinderWindow : GlassWindow
 
     private void TogglePreview()
     {
-        _showPreview = !_showPreview;
-        PreviewColumn.Width = new GridLength(_showPreview ? 270 : 0);
+        _showPreview = _lastPreview = !_showPreview;
+        ShowPreviewPane();
         UpdatePreview(SelectedItems().FirstOrDefault());
     }
 
@@ -1150,7 +1319,7 @@ public partial class FinderWindow : GlassWindow
         }
         if (paths.Length == 0) return;
         var dragged = _items.Where(i => i.IsSelected).ToList();
-        Shell.DragGhost.Run((DependencyObject)sender, new DataObject(DataFormats.FileDrop, paths), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
+        Shell.DragGhost.Run((DependencyObject)sender, Shell.DragGhost.FileData(paths), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
             dragged.Select(i => i.Icon).ToList(), dragged.Count == 1 ? dragged[0].Name : $"{paths.Length} Objekte", paths.Length);
     }
 
@@ -1238,6 +1407,9 @@ public partial class FinderWindow : GlassWindow
             create.Items.Add(Mi(t.Name, () => NewFile(t)));
         if (create.Items.Count > 0) m.Items.Add(create);
         m.Items.Add(Mi("Einfügen", () => FileOps.Paste(_current), "Strg+V", IsReal && FileOps.ClipboardHasFiles()));
+        m.Items.Add(Mi("Widerrufen", UndoLast, "Strg+Z", FileUndo.CanUndo));
+        m.Items.Add(new Separator());
+        m.Items.Add(Mi("Zum Windows Explorer wechseln", () => FileManagerSwitch.ToWindowsExplorer(this)));
         m.Items.Add(new Separator());
         var view = new MenuItem { Header = "Anzeigen" };
         foreach (var (mode, label, key) in new[] { ("Icons", "Symbole", "Strg+1"), ("List", "Liste", "Strg+2"), ("Columns", "Spalten", "Strg+3"), ("Gallery", "Galerie", "Strg+4") })
@@ -1267,6 +1439,8 @@ public partial class FinderWindow : GlassWindow
         m.Items.Add(Mi("Weitere Optionen anzeigen", () => NativeMenu([_current]), null, IsReal));
         return m;
     }
+
+    private void SwitchToExplorer_Click(object sender, RoutedEventArgs e) => FileManagerSwitch.ToWindowsExplorer(this);
 
     private void More_Click(object sender, RoutedEventArgs e)
     {
@@ -1335,7 +1509,9 @@ public partial class FinderWindow : GlassWindow
         if (p is not null) ShellActions.ShowProperties(p);
     }
 
-    private void ToggleHidden() { _showHidden = !_showHidden; ApplyView(SelectedPaths().ToList()); }
+    private void UndoLast() { if (FileUndo.CanUndo) { FileUndo.Undo(); Load(keepSelection: true); } }
+
+    private void ToggleHidden() { _showHidden = _lastHidden = !_showHidden; ApplyView(SelectedPaths().ToList()); }
 
     // ================= Suche =================
 
@@ -1364,6 +1540,7 @@ public partial class FinderWindow : GlassWindow
         _searchDelay.Stop();
         if (SearchBox.Text.Length > 0 && _current != SearchResults) { SearchBox.TextChanged -= Search_TextChanged; SearchBox.Text = string.Empty; SearchBox.TextChanged += Search_TextChanged; }
         LocationColumn.Width = _current == SearchResults ? 240 : 0;
+        FillNameColumn();
     }
 
     private async void StartDeepSearch()
@@ -1401,6 +1578,7 @@ public partial class FinderWindow : GlassWindow
         BuildTabs();
         BuildPathBar();
         LocationColumn.Width = 240;
+        FillNameColumn();
         ApplyView();
         StatusText.Text = $"{results.Count} Treffer" + (results.Count >= 1500 ? " (gekürzt)" : "");
     }
@@ -1443,6 +1621,7 @@ public partial class FinderWindow : GlassWindow
         else if (ctrl && key == Key.C && files.Count > 0) FileOps.CopyToClipboard(files, cut: false);
         else if (ctrl && key == Key.X && files.Count > 0) FileOps.CopyToClipboard(files, cut: true);
         else if (ctrl && key == Key.V && IsReal) FileOps.Paste(_current);
+        else if (ctrl && !shift && key == Key.Z) UndoLast();
         else if (ctrl && key == Key.D && files.Count > 0) FileOps.Duplicate(files);
         else if (ctrl && key == Key.A && ActiveSelector() is ListBox lb) lb.SelectAll();
         else if (key == Key.Space && sel.Count == 1 && sel[0].IsRealFile)
@@ -1469,8 +1648,16 @@ public partial class FinderWindow : GlassWindow
         return ItemFromEvent(e) is { IsFolder: true } folder ? folder.Path : IsReal ? _current : null;
     }
 
+    /// <summary>Programm unter der Maus: Dateien darauf werden damit geöffnet.</summary>
+    private static FileItem? ProgramUnder(DragEventArgs e) =>
+        ItemFromEvent(e) is { IsFolder: false, IsRealFile: true } i && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files
+        && !files.Contains(i.Path, StringComparer.OrdinalIgnoreCase) && ShellActions.IsProgram(i.Path) ? i : null;
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
+        var program = ProgramUnder(e);
+        Shell.DropHighlight.Over(e.OriginalSource, program ?? (ItemFromEvent(e) is { IsFolder: true } f ? f : null));
+        if (program is not null) { e.Effects = DragDropEffects.Copy; e.Handled = true; return; }
         var target = DropTarget(e);
         e.Effects = target is null || !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.None : MoveOrCopy((string[])e.Data.GetData(DataFormats.FileDrop), target, e.KeyStates);
         e.Handled = true;
@@ -1485,11 +1672,16 @@ public partial class FinderWindow : GlassWindow
 
     private void OnDrop(object sender, DragEventArgs e)
     {
+        Shell.DropHighlight.Clear();
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        e.Handled = true;
+        if (ProgramUnder(e) is { } program) { e.Effects = DragDropEffects.Copy; ShellActions.OpenFilesWith(program.Path, files); return; }
         var target = DropTarget(e);
-        if (target is null || e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        if (target is null) { e.Effects = DragDropEffects.None; return; }
+        // GlassDesk verschiebt selbst. „Verschoben“ zu melden würde der Quelle erlauben, das Original zu löschen – auch nach einem Abbruch.
+        e.Effects = DragDropEffects.Copy;
         files = files.Where(f => !Same(f, target)).ToArray();
         if (files.Length == 0) return;
         FileOps.Transfer(files, target, MoveOrCopy(files, target, e.KeyStates) == DragDropEffects.Move);
-        e.Handled = true;
     }
 }

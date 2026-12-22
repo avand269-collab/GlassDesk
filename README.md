@@ -19,7 +19,7 @@
 Das war mir am wichtigsten: Du sollst nie mit einem kaputten Windows dastehen.
 
 - Bevor GlassDesk irgendetwas umstellt (Taskleiste, Mauszeiger, Farben), merkt es sich, wie dein Windows vorher eingestellt war.
-- **Beim Beenden wird alles wieder genau so zurückgestellt.** Auch nach einem Absturz.
+- **Beim Beenden wird alles wieder genau so zurückgestellt.** Stürzt GlassDesk ab oder wird es hart beendet, erledigt das ein kleiner zweiter Prozess, der nur darauf wartet. Nach einem Stromausfall holst du alles über den nächsten Start oder „GlassDesk Wiederherstellung“ zurück.
 - **Not-Aus:** `Strg + Alt + Shift + Q` beendet GlassDesk sofort und stellt Windows wieder her.
 - Falls gar nichts mehr geht: Im Startmenü gibt es **„GlassDesk Wiederherstellung“**. Das ist ein eigenes kleines Programm, das ohne GlassDesk läuft und alles zurücksetzt.
 - **Abgesicherter Start:** Shift gedrückt halten, während GlassDesk startet. Dann lädt nur das Symbol im Infobereich, ohne Oberfläche.
@@ -34,11 +34,11 @@ Außerdem wichtig:
 
 - **Menüleiste** auf jedem Monitor: aktives Programm, Uhr, Kontrollzentrum, Mitteilungen
 - **Dock** mit angehefteten und laufenden Programmen, Papierkorb und Ordnern – Symbole lassen sich per Ziehen umsortieren, in der Windows-Taskleiste angeheftete Store-Apps erscheinen mit. Apps hinzufügen per Rechtsklick → „App zum Dock hinzufügen …“ oder per Ziehen aus Explorer, Explore 26 und Startmenü
-- **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor, Speicherbalken für Laufwerke, Umbenennen per Klick, neue Dokumente, Sortierung „Hinzugefügt“ und ein Informationen-Fenster im Mac-Stil
+- **Explore 26**, ein Dateimanager mit Tabs: Tabs rausziehen, Dateien auf Tabs ziehen, Ordnergrößen, Maus-Seitentasten für zurück/vor, Speicherbalken für Laufwerke, Umbenennen per Klick, neue Dokumente, Rückgängig mit Strg+Z, Datei auf ein Programm ziehen zum Öffnen, Sortierung „Hinzugefügt“ und ein Informationen-Fenster im Mac-Stil
 - **Suche** (Alt + Leertaste) für Programme, Dateien, Rechnen und Einstellungen
-- **Insel** oben in der Mitte: Musik mit Cover, Spulen, Lautstärke, Wechsel zwischen mehreren Apps mit Medien, Schnellaktionen, eine Ablage für Dateien, Timer und Kalender-Erinnerungen
+- **Insel** oben in der Mitte: Musik mit Cover, Spulen, Lautstärke, Wechsel zwischen mehreren Apps mit Medien, Schnellaktionen, eine Ablage für Dateien, Timer, Stoppuhr und Kalender-Erinnerungen
 - **Fenster rutschen nicht hinter die Menüleiste**
-- **Quick Look**: Datei markieren, Leertaste drücken, Vorschau sehen (Bilder, Videos mit Zeitleiste, Musik, PDFs, Texte)
+- **Quick Look**: Datei markieren, Leertaste drücken, Vorschau sehen (Bilder mit Zoom und Drehen, Videos mit Zeitleiste, Musik, PDFs, Texte), mit den Pfeiltasten durchblättern
 - **Wallpaper Engine** als Hintergrund-Quelle (Einstellungen → Hintergrundbilder): GlassDesk liegt dann über dem bewegten Hintergrund. Auf Wunsch wird das Bild vom Hauptmonitor auch als Windows-Sperrbildschirm gesetzt (Standbild, das alte Bild wird gesichert)
 - **Mit Windows starten** (Einstellungen → Anmeldung, nur wenn du es einschaltest) mit sicherem Start: Nach zwei fehlgeschlagenen Starts oder im abgesicherten Modus von Windows bleibt GlassDesk aus
 - **Laptop-Modus** mit Akkuanzeige in der Menüleiste – das Setup fragt, ob es ein PC oder ein Laptop ist
@@ -97,7 +97,6 @@ Du brauchst das .NET 10 SDK.
 
 ```powershell
 dotnet build GlassDesk.sln -c Release
-dotnet run --project tests/GlassDesk.Tests -c Release
 .\installer\build-installer.ps1
 ```
 
@@ -135,7 +134,7 @@ GlassDesk ist ein kostenloses Hobbyprojekt. Die Nutzung erfolgt auf eigene Veran
 ### The emergency switch
 
 - Before GlassDesk changes anything (taskbar, cursor, colors), it saves how your Windows was set up.
-- **When it exits, everything is set back exactly as it was**, even after a crash.
+- **When it exits, everything is set back exactly as it was.** If GlassDesk crashes or is killed, a small second process takes care of it. After a power failure, the next start or "GlassDesk Recovery" does.
 - **Emergency exit:** `Ctrl + Alt + Shift + Q`.
 - If nothing works anymore: start **"GlassDesk Recovery"** from the Start menu. It runs without GlassDesk and resets everything.
 - Hold **Shift** while GlassDesk starts for a safe start without the interface.

@@ -90,7 +90,7 @@ public partial class MenuBarWindow : ShellWindow
     private void BuildMenus()
     {
         var app = (App)Application.Current;
-        nint Target() => _host.Tracker.LastExternalForeground;
+        nint Target() => _host.ActiveWindow; // auch eigene Fenster: sonst träfe „Widerrufen“ das Programm dahinter
 
         // Logo-Menü
         var logo = TopLevel(BuildLogo());
@@ -119,7 +119,7 @@ public partial class MenuBarWindow : ShellWindow
         file.Items.Add(Item("Neues Explore-26-Fenster", () => Finder.FinderWindow.OpenNew(), "Strg+N"));
         file.Items.Add(Item("Neuer Ordner auf dem Schreibtisch", () => ShellActions.CreateFolder(DesktopWindow.UserDesktop), "Strg+Shift+N"));
         file.Items.Add(new Separator());
-        file.Items.Add(Item("Fenster schließen", () => { var t = Target(); if (t != 0) Win.RequestClose(t); }, "Strg+W"));
+        file.Items.Add(Item("Fenster schließen", () => { var t = Target(); if (t != 0 && !_host.Desktops.Any(d => d.Handle == t) && _host.Tracker.KindOf(t) == ForegroundKind.App) Win.RequestClose(t); }, "Strg+W"));
 
         var edit = TopLevel("Bearbeiten");
         edit.Items.Add(Item("Widerrufen", () => ShellActions.SendToApp(Target(), ShellActions.VK_CONTROL, 0x5A), "Strg+Z"));
@@ -193,6 +193,11 @@ public partial class MenuBarWindow : ShellWindow
             _appMenu.Items.Add(new Separator());
             _appMenu.Items.Add(Item("Papierkorb öffnen", ShellActions.OpenRecycleBin));
             return;
+        }
+        if (AppCatalog.IsExplorer(exe))
+        {
+            _appMenu.Items.Add(Item("Zu Explore 26 wechseln", () => FileManagerSwitch.ToExplore26()));
+            _appMenu.Items.Add(new Separator());
         }
         _appMenu.Items.Add(Item($"{name} ausblenden", () => { foreach (var w in _host.Tracker.WindowsOf(exe)) Win.Minimize(w.Hwnd); }, "Strg+H"));
         _appMenu.Items.Add(Item("Andere ausblenden", () =>

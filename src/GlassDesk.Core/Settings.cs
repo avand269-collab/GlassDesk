@@ -112,6 +112,21 @@ public sealed class FinderSettings
     public List<string> RecentFolders { get; set; } = new();
     /// <summary>Zuletzt gewählte Ansicht in Explore 26 (Icons, List, Columns, Gallery).</summary>
     public string ViewMode { get; set; } = "Icons";
+    /// <summary>Selbst eingestellte Spaltenbreiten der Listenansicht.</summary>
+    public Dictionary<string, double> ColumnWidths { get; set; } = new();
+    /// <summary>Zuletzt offene Fenster samt Tabs – werden beim Zurückkehren wiederhergestellt.</summary>
+    public List<FinderSession> Session { get; set; } = new();
+}
+
+public sealed class FinderSession
+{
+    public List<string> Tabs { get; set; } = new();
+    public int Active { get; set; }
+    public string ViewMode { get; set; } = "Icons";
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
 }
 
 public sealed class WidgetSettings
@@ -282,7 +297,7 @@ public static class SettingsStore
     {
         if (TryRead(backup) is not { } restored) return null;
         try { if (File.Exists(AppPaths.SettingsFile)) File.Copy(AppPaths.SettingsFile, Path.Combine(AutoBackupDir, $"settings-{DateTime.Now:yyyy-MM-dd-HHmmss}-vor-wiederherstellung.json"), overwrite: true); }
-        catch (Exception) { }
+        catch (Exception ex) { Log.Warn("Aktuelle Einstellungen vor dem Zurückholen nicht gesichert", ex); }
         return Migrate(restored);
     }
 

@@ -73,6 +73,17 @@ public sealed class DragGhost : Window
         Win.SetWindowPos(_handle, Win.HWND_TOPMOST, p.X - w / 2, p.Y + (int)(6 * s), 0, 0, Win.SWP_NOSIZE | Win.SWP_NOACTIVATE | Win.SWP_SHOWWINDOW);
     }
 
+    /// <summary>
+    /// Dateien so anbieten wie der Windows Explorer: das echte Shell-Datenobjekt enthält alle Formate, die
+    /// andere Programme erwarten. Nur wenn Windows keins liefert, bleibt die einfache Dateiliste.
+    /// </summary>
+    public static DataObject FileData(IReadOnlyList<string> paths)
+    {
+        try { if (ShellNative.CreateDataObject(paths) is { } shell) return new DataObject(shell); }
+        catch (Exception ex) { Core.Log.Warn("Shell-Datenobjekt nicht verfügbar", ex); }
+        return new DataObject(DataFormats.FileDrop, paths.ToArray());
+    }
+
     /// <summary>Startet das Ziehen mit mitlaufendem Bild. Kehrt zurück, wenn losgelassen wurde.</summary>
     public static DragDropEffects Run(DependencyObject source, DataObject data, DragDropEffects allowed, IReadOnlyList<ImageSource?> icons, string label, int count)
     {

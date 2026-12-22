@@ -41,6 +41,9 @@ public static class Win
     [DllImport("user32.dll")] public static extern bool BringWindowToTop(nint hwnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(nint hwnd, out Native.RECT rect);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    /// <summary>Ist gerade eine Maustaste gedrückt (z. B. weil ein Fenster gezogen wird)?</summary>
+    public static bool MouseButtonDown => ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0;
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd, int attr, out int value, int size);
     [DllImport("kernel32.dll")] private static extern nint OpenProcess(uint access, bool inherit, uint pid);

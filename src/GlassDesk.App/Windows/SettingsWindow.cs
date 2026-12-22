@@ -733,7 +733,7 @@ public sealed class SettingsWindow : GlassWindow
         void Rebuild() { Save(); RebuildShellSoon(); }
         _content.Children.Add(Group(
             Row("Spotlight-Lupe auf dem Schreibtisch", Toggle(f.DesktopSearchBar, on => { f.DesktopSearchBar = on; Rebuild(); }), "Klick auf die Lupe zieht die Suche auf."),
-            Row("Explore 26 ersetzt den Explorer", Toggle(f.FinderReplacesExplorer, on => { f.FinderReplacesExplorer = on; Save(); }), "Papierkorb und Systemsteuerung bleiben im Explorer."),
+            Row("Explore 26 ersetzt den Explorer", Toggle(f.FinderReplacesExplorer, on => { if (on) FileManagerSwitch.ToExplore26(openIfNone: false); else { f.FinderReplacesExplorer = false; Save(); } }), "Aus = GlassDesk öffnet Ordner im normalen Windows Explorer. Umschalten geht auch per Knopf in Explore 26 oder in der Menüleiste. Papierkorb und Systemsteuerung bleiben immer im Explorer."),
             Row("Fenster-Vorschau im Dock", Toggle(f.WindowPreviews, on => { f.WindowPreviews = on; Save(); }), "Zeigt beim Überfahren alle Fenster einer App."),
             Row("Maus schütteln zum Finden", Toggle(f.ShakeToFindCursor, on => { f.ShakeToFindCursor = on; Save(); ShellHost.Current?.UpdateFeatures(); }), "Pausiert im Vollbild."),
             Row("Programme unter der Menüleiste halten", Toggle(f.KeepWindowsBelowMenuBar, on => { f.KeepWindowsBelowMenuBar = on; Save(); })),

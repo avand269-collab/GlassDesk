@@ -14,7 +14,7 @@ namespace GlassDesk.Setup;
 internal static class Program
 {
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\GlassDesk";
-    private const string Version = "0.7.3-beta";
+    private const string Version = "0.7.4-beta";
 
     [STAThread]
     private static int Main()
@@ -80,6 +80,8 @@ internal static class Program
         }
         catch (WaitHandleCannotBeOpenedException) { return; }
         for (int i = 0; i < 40 && Process.GetProcessesByName("GlassDesk").Length > 0; i++) Thread.Sleep(200);
+        // Der Absturzschutz endet gleich nach GlassDesk; erst dann ist seine Datei frei
+        for (int i = 0; i < 25 && Process.GetProcessesByName("GlassDesk.Recovery").Length > 0; i++) Thread.Sleep(200);
     }
 
     private static void CreateShortcuts(string target, Texts t)

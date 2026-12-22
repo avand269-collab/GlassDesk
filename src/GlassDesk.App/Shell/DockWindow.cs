@@ -147,13 +147,16 @@ public sealed class DockWindow : ShellWindow
 
         // Apps, Verknüpfungen, Programme und Ordner ins Dock ziehen = anheften
         AllowDrop = true;
-        DragOver += (_, e) => { e.Effects = DropPaths(e.Data).Count > 0 ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; };
+        // Dokumente auf ein Programm ziehen = damit öffnen
+        DragOver += (_, e) => { e.Effects = OpensWith(e) is not null ? DragDropEffects.Copy : DropPaths(e.Data).Count > 0 ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true; };
         Drop += (_, e) =>
         {
             var paths = DropPaths(e.Data);
             if (paths.Count == 0) return;
-            PinToDock(paths);
             e.Handled = true;
+            if (OpensWith(e) is { } app) { e.Effects = DragDropEffects.Copy; ShellActions.OpenFilesWith(app, paths); return; }
+            e.Effects = DragDropEffects.Link;
+            PinToDock(paths);
         };
 
         _host.Tracker.WindowsChanged += Rebuild;
@@ -555,6 +558,8 @@ public sealed class DockWindow : ShellWindow
         var fg = Win.GetForegroundWindow();
         int idx = targets.FindIndex(t => t.Hwnd == fg);
         if (targets.Count == 1 && idx == 0) { Win.Minimize(fg); return; }
+        // Von einem anderen Programm zurück: das zuletzt benutzte Fenster, nicht das älteste
+        if (idx < 0 && app.Id == AppCatalog.Finder && Finder.FinderWindow.MostRecent is not null) { Finder.FinderWindow.Return(); return; }
         Win.Activate(targets[idx >= 0 ? (idx + 1) % targets.Count : 0].Hwnd);
     }
 
@@ -604,6 +609,10 @@ public sealed class DockWindow : ShellWindow
             }
             if (targets.Count > 0) menu.Items.Add(new Separator());
             menu.Items.Add(Item(targets.Count > 0 ? "Neues Fenster" : "Öffnen", () => { if (ShellActions.Launch(app.Launch)) StartBounce(v); }));
+            if (app.Id == AppCatalog.Finder)
+                menu.Items.Add(FileManagerSwitch.UsesExplore26
+                    ? Item("Zum Windows Explorer wechseln", () => FileManagerSwitch.ToWindowsExplorer(Finder.FinderWindow.All.LastOrDefault()))
+                    : Item("Zu Explore 26 wechseln", () => FileManagerSwitch.ToExplore26()));
             if (app.Id != AppCatalog.Finder)
             {
                 var keep = new MenuItem { Header = "Im Dock behalten", IsCheckable = true, IsChecked = app.IsPinned };
@@ -660,6 +669,16 @@ public sealed class DockWindow : ShellWindow
             }
             catch (Exception ex) { Log.Warn("Task konnte nicht beendet werden", ex); }
         }
+    }
+
+    /// <summary>Das Programm unter der Maus, wenn nur Dokumente gezogen werden. Programme und Ordner werden weiterhin angeheftet.</summary>
+    private static string? OpensWith(DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files || files.Any(f => !File.Exists(f) || ShellActions.IsProgram(f))) return null;
+        for (var d = e.OriginalSource as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d))
+            if (d is DockItemView { App: { } app })
+                return ShellActions.IsProgram(app.Launch) ? app.Launch : ShellActions.IsProgram(app.ExePath) ? app.ExePath : null;
+        return null;
     }
 
     private static List<string> DropPaths(IDataObject data)

@@ -39,14 +39,14 @@ public static class StartupGuard
     public static void MarkStarting()
     {
         try { Directory.CreateDirectory(AppPaths.LocalDir); File.WriteAllText(Marker, (FailedStarts() + 1).ToString()); }
-        catch (Exception) { }
+        catch (Exception ex) { Log.Warn("Startzähler nicht geschrieben – der Schutz vor Startschleifen fehlt diesmal", ex); }
     }
 
     /// <summary>GlassDesk läuft stabil bzw. wurde sauber beendet.</summary>
     public static void MarkOk()
     {
         try { if (File.Exists(Marker)) File.Delete(Marker); }
-        catch (Exception) { }
+        catch (Exception ex) { Log.Warn("Startzähler nicht zurückgesetzt", ex); }
     }
 
     /// <summary>

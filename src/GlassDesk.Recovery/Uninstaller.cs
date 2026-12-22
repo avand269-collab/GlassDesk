@@ -34,7 +34,7 @@ internal static class Uninstaller
         try { WindowsStateService.EndSession(); } catch (Exception ex) { Log.Error("Wiederherstellung beim Deinstallieren", ex); }
 
         // 3. Einträge entfernen
-        try { Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)?.DeleteValue("GlassDesk", throwOnMissingValue: false); } catch (Exception) { }
+        try { Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true)?.DeleteValue("GlassDesk", throwOnMissingValue: false); } catch (Exception ex) { Log.Error("Autostart-Eintrag nicht entfernt", ex); }
         try
         {
             var menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "GlassDesk");

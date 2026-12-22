@@ -66,6 +66,7 @@ public static class NewFileTemplates
             if (t.TemplateFile is not null) File.Copy(t.TemplateFile, path, overwrite: false);
             else File.WriteAllBytes(path, t.Data ?? []);
             Log.Info($"Neue Datei: {path}");
+            FileUndo.Created("Neue Datei", [path]);
             return path;
         }
         catch (Exception ex) { Log.Warn($"Neue Datei in {dir}", ex); return null; }

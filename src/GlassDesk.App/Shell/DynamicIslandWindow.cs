@@ -21,32 +21,40 @@ namespace GlassDesk.App.Shell;
 /// </summary>
 public sealed class DynamicIslandWindow : ShellWindow
 {
-    private const double WindowW = 600, WindowH = 320, ExpandedW = 430;
+    private const double WindowW = 600, WindowH = 320, ExpandedW = 430, LevelW = 96;
     private double ExpandedH = 126;
     private static readonly FontFamily Symbols = new("Segoe Fluent Icons");
     private static IslandSettings S => App.Settings.Island;
 
     private readonly Border _capsule = new();
+    /// <summary>Wirft nur den Schatten. Getrennt vom Inhalt, damit der Schatten auch während der Bewegung bleiben kann.</summary>
+    private readonly Border _shade = new() { Background = Brushes.Black, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly DropShadowEffect _shadow = new() { BlurRadius = 16, ShadowDepth = 2, Direction = 270, Opacity = 0.35, RenderingBias = RenderingBias.Performance };
     private readonly ScaleTransform _expandedScale = new(0.94, 0.94);
+    /// <summary>Hält die große Ansicht immer in der Mitte der wachsenden Insel.</summary>
+    private readonly TranslateTransform _expandedShift = new();
     /// <summary>Liquid Glass: unscharfer Ausschnitt vom Hintergrundbild genau hinter der Insel, darüber eine dunkle Tönung.</summary>
     private readonly ImageBrush _glassBrush = new() { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.RelativeToBoundingBox };
     private readonly Border _glassTint = new() { IsHitTestVisible = false };
     private readonly Grid _compact = new() { Margin = new Thickness(12, 0, 12, 0) };
-    private readonly Grid _expanded = new() { Margin = new Thickness(18, 14, 18, 14), Opacity = 0, Visibility = Visibility.Collapsed };
+    private readonly Grid _expanded = new() { Opacity = 0, Visibility = Visibility.Collapsed };
     private readonly ContentControl _left = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ContentControl _right = new() { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly TextBlock _center = new() { Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(28, 0, 28, 0) };
     // Kurze Verzögerung, damit ein Vorbeifahren nicht gleich aufklappt – aber spürbar sofort
-    private readonly DispatcherTimer _hover = new() { Interval = TimeSpan.FromMilliseconds(70) };
-    private readonly DispatcherTimer _leave = new() { Interval = TimeSpan.FromMilliseconds(320) };
+    private readonly DispatcherTimer _hover = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(70) };
+    private readonly DispatcherTimer _leave = new() { Interval = TimeSpan.FromMilliseconds(220) };
     /// <summary>
     /// Nähe-Bereich: Kommt die Maus in die Nähe der Insel, wird die große Ansicht schon vorher aufgebaut –
     /// dann ist das Aufklappen flüssig. Ist sie weit weg, wird nichts vorbereitet und nichts gehalten.
     /// Nur Abfragen der Mausposition, kein Maus-Hook.
     /// </summary>
-    private readonly DispatcherTimer _near = new() { Interval = TimeSpan.FromMilliseconds(120) };
-    private bool _isNear;
+    private readonly DispatcherTimer _near = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(120) };
+    private bool _isNear, _hovering;
+    /// <summary>Welche Art Inhalt die kleine Ansicht zeigt. Wechselt sie, wird weich übergeblendet.</summary>
+    private string _compactKey = "";
+    private readonly Border _levelFill = new() { Height = 4, CornerRadius = new CornerRadius(2), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+    private readonly Border _level;
     /// <summary>Was die große Ansicht gerade zeigt – ändert es sich, wird sie neu aufgebaut.</summary>
     private string? _builtKey;
     /// <summary>Ablage: Dateien auf die Insel ziehen, später wieder herausziehen oder öffnen (wie bei Notch-Apps).</summary>
@@ -82,31 +90,35 @@ public sealed class DynamicIslandWindow : ShellWindow
         _compact.Children.Add(_center);
         _compact.Children.Add(_left);
         _compact.Children.Add(_right);
-        _capsule.Child = new Grid { ClipToBounds = true, Children = { _glassTint, _compact, _expanded } };
+        _capsule.Child = new Grid { ClipToBounds = true, Children = { _glassTint, _compact, new Canvas { Children = { _expanded } } } };
+        _level = new Border { Width = LevelW, Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), Child = _levelFill };
+        foreach (var part in new FrameworkElement[] { _left, _center, _right }) { part.RenderTransformOrigin = new Point(0.5, 0.5); part.RenderTransform = new ScaleTransform(1, 1); }
+        // Ohne Rundung auf ganze Pixel: sonst zittert die Insel am Ende der Bewegung
+        _capsule.UseLayoutRounding = _shade.UseLayoutRounding = false;
         WallpaperService.Changed += ApplyStyle;
         Closed += (_, _) => WallpaperService.Changed -= ApplyStyle;
         _capsule.HorizontalAlignment = HorizontalAlignment.Center;
         _capsule.VerticalAlignment = VerticalAlignment.Top;
         _capsule.Cursor = Cursors.Hand;
-        _capsule.Effect = _shadow;
+        _shade.Effect = _shadow;
         // Flüssige Animation: Inhalte werden einmal als Bild gezeichnet und beim Auf- und Zuklappen nur
         // noch eingeblendet und leicht skaliert – nichts wird pro Bild neu angeordnet.
-        _expanded.HorizontalAlignment = HorizontalAlignment.Left;
-        _expanded.VerticalAlignment = VerticalAlignment.Top;
         _expanded.Width = ExpandedW - 36;
         _expanded.RenderTransformOrigin = new Point(0.5, 0);
-        _expanded.RenderTransform = _expandedScale;
+        _expanded.RenderTransform = new TransformGroup { Children = { _expandedScale, _expandedShift } };
+        _expanded.UseLayoutRounding = true;
+        Canvas.SetTop(_expanded, 14);
         _expanded.CacheMode = new BitmapCache(Monitor.DpiScale);
         _compact.CacheMode = new BitmapCache(Monitor.DpiScale);
-        Content = new Grid { Children = { _capsule } };
+        Content = new Grid { Children = { _shade, _capsule } };
 
         ApplyStyle();
         _w = _targetW = S.Width;
         _h = _targetH = S.Height;
         ApplySize();
 
-        _capsule.MouseEnter += (_, _) => { _leave.Stop(); if (S.ExpandOnHover) _hover.Start(); };
-        _capsule.MouseLeave += (_, _) => { _hover.Stop(); _leave.Start(); };
+        _capsule.MouseEnter += (_, _) => CheckNear(); // sofort, nicht erst beim nächsten Takt
+        _capsule.MouseLeave += (_, _) => CheckNear();
         // Mausrad auf der Insel: zwischen Apps mit Medien wechseln
         _capsule.MouseWheel += (_, e) => { if (MediaHub.Current is { Count: > 1 }) { _ = MediaHub.SwitchAsync(e.Delta < 0 ? 1 : -1); e.Handled = true; } };
         // Überfahren öffnet. Ein Klick öffnet nur, wenn das Überfahren abgeschaltet ist.
@@ -128,7 +140,7 @@ public sealed class DynamicIslandWindow : ShellWindow
         _near.Tick += (_, _) => CheckNear();
         _near.Start();
         Closed += (_, _) => _near.Stop();
-        _leave.Tick += (_, _) => { _leave.Stop(); SetExpanded(false); };
+        _leave.Tick += (_, _) => { _leave.Stop(); if (!_hovering) SetExpanded(false); };
         _transient.Tick += (_, _) => { _transient.Stop(); _message = null; Refresh(); };
         _minute.Tick += (_, _) => Refresh();
         _second.Tick += (_, _) => TimerTick();
@@ -211,7 +223,7 @@ public sealed class DynamicIslandWindow : ShellWindow
     private void ApplyStyle()
     {
         bool notch = S.Style != "Island";
-        _capsule.Margin = new Thickness(0, notch ? 0 : 3, 0, 0);
+        _capsule.Margin = _shade.Margin = new Thickness(0, notch ? 0 : 3, 0, 0);
         if (S.Glass)
         {
             // Echtes Glas: Hintergrundbild unscharf durchscheinen lassen, dunkel getönt, mit hellem Rand oben
@@ -270,7 +282,18 @@ public sealed class DynamicIslandWindow : ShellWindow
     {
         bool progress = _expandedWanted && MediaHub.Current is { IsPlaying: true, Duration.TotalSeconds: > 0 };
         if (_timerEnd is null && _stopwatch is null && !progress) _second.Stop();
-        else _second.Start();
+        else { AlignSecond(); _second.Start(); }
+    }
+
+    /// <summary>
+    /// Nächsten Takt auf den Sekundenwechsel der Anzeige legen. Ein fester Takt von einer Sekunde läuft
+    /// etwas zu langsam, dadurch würde die Anzeige ab und zu eine Sekunde überspringen.
+    /// </summary>
+    private void AlignSecond()
+    {
+        double wait = _timerEnd is { } end ? (end - DateTime.Now).TotalMilliseconds % 1000
+            : _stopwatch is { } start ? 1000 - (DateTime.Now - start).TotalMilliseconds % 1000 : 1000;
+        _second.Interval = TimeSpan.FromMilliseconds(Math.Clamp(wait, 0, 1000) + 15);
     }
 
     private string StopwatchText()
@@ -290,12 +313,13 @@ public sealed class DynamicIslandWindow : ShellWindow
             return;
         }
         Refresh();
+        AlignSecond();
     }
 
     private string TimerText()
     {
         var left = (_timerEnd ?? DateTime.Now) - DateTime.Now;
-        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        left = left < TimeSpan.Zero ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds)); // beginnt bei 5:00 und endet bei 0:00
         return left.TotalHours >= 1 ? left.ToString(@"h\:mm\:ss") : left.ToString(@"m\:ss");
     }
 
@@ -319,6 +343,7 @@ public sealed class DynamicIslandWindow : ShellWindow
         bool hasMedia = media is not null && !string.IsNullOrWhiteSpace(media.Title);
         var next = S.ShowCalendar ? CalendarStore.Upcoming(1, 1).FirstOrDefault(o => !o.Event.AllDay && o.Start > DateTime.Now && (o.Start - DateTime.Now).TotalMinutes <= 15) : null;
         double extra = 0;
+        string kind = "";
         _left.Content = null; _right.Content = null; _center.Text = "";
 
         if (_message is { } m)
@@ -326,12 +351,16 @@ public sealed class DynamicIslandWindow : ShellWindow
             _left.Content = Glyph(m.Glyph);
             if (m.Level is { } level)
             {
-                var fill = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, Width = 96 * Math.Clamp(level, 0, 1) };
-                _right.Content = new Border { Width = 96, Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), Child = fill };
+                // Derselbe Balken gleitet zum neuen Wert, statt jedes Mal neu zu entstehen
+                double to = LevelW * Math.Clamp(level, 0, 1);
+                _right.Content = _level;
+                if (Motion.Enabled && _compactKey == "Pegel") _levelFill.BeginAnimation(WidthProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(110)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+                else { _levelFill.BeginAnimation(WidthProperty, null); _levelFill.Width = to; }
                 extra = 96;
             }
             else extra = 130;
             _center.Text = Loc.T(m.Level is null ? m.Text : "");
+            kind = m.Level is null ? "Meldung" + m.Glyph + m.Text : "Pegel";
         }
         else if (_timerEnd is not null)
         {
@@ -362,6 +391,21 @@ public sealed class DynamicIslandWindow : ShellWindow
         }
         else if (S.ShowClockWhenIdle) _center.Text = DateTime.Now.ToString("HH:mm");
 
+        // Läuft Musik, bleiben Cover und Titel neben der Zeit sichtbar
+        bool both = _message is null && hasMedia && (_timerEnd is not null || _stopwatch is not null);
+        _center.Margin = new Thickness(both ? 48 : 28, 0, both ? 48 : 28, 0);
+        if (both)
+        {
+            _left.Content = Art(media!.Artwork, Math.Max(16, S.Height - 9), 4);
+            _center.Text = media.Title;
+            _center.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            extra = Math.Clamp(_center.DesiredSize.Width + 24 - S.Width, 56, 260);
+        }
+        if (_timerEnd is not null && kind == "") kind = "Timer" + _center.Text;
+        else if (_stopwatch is not null && kind == "") kind = "Stoppuhr" + _center.Text;
+        else if (kind == "" && _center.Text.Length > 0) kind = hasMedia ? "Medien" + _center.Text : next is not null ? "Termin" + next.Event.Title : "Uhr";
+        if (kind != _compactKey) { _compactKey = kind; FadeCompact(); }
+
         UpdateBars();
         // Nur neu aufbauen, wenn sich wirklich etwas geändert hat – sonst läuft nur die Zeitleiste weiter
         if (_expandedWanted)
@@ -369,12 +413,35 @@ public sealed class DynamicIslandWindow : ShellWindow
             if (ExpandedKey() != _builtKey) BuildExpanded();
             else _liveProgress?.Invoke();
         }
-        _targetW = _expandedWanted ? ExpandedW : S.Width + extra;
-        ExpandedH = S.ShowMedia && MediaHub.Current is { } playing && !string.IsNullOrWhiteSpace(playing.Title) && _timerEnd is null && _stopwatch is null ? 220 + (_shelf.Count > 0 ? 44 : 0)
-            : 170 + (_shelf.Count > 0 ? 44 : 0);
-        _targetH = _expandedWanted ? ExpandedH : S.Height;
-        _expanded.Height = ExpandedH - 28;
-        StartAnimation();
+        _compactW = S.Width + extra;
+        Retarget();
+    }
+
+    private double _compactW = S.Width;
+
+    /// <summary>Zielgröße festlegen. Berührt die Maus die Insel, wächst sie sofort ein wenig – noch bevor sie aufklappt.</summary>
+    private void Retarget()
+    {
+        bool nudge = _hovering && Motion.Enabled;
+        _targetW = _expandedWanted ? ExpandedW : _compactW + (nudge ? 10 : 0);
+        _targetH = _expandedWanted ? ExpandedH : S.Height + (nudge ? 3 : 0);
+        if (_w != _targetW || _h != _targetH) StartAnimation();
+    }
+
+    /// <summary>Neuer Inhalt in der kleinen Ansicht blendet weich ein, statt umzuspringen.</summary>
+    private void FadeCompact()
+    {
+        if (!Motion.Enabled || !IsVisible) return;
+        var time = TimeSpan.FromMilliseconds(220);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        foreach (var part in new FrameworkElement[] { _left, _center, _right })
+        {
+            // Stop: danach gilt wieder der normale Wert, es bleibt keine Animation stehen
+            part.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, time) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+            var scale = new DoubleAnimation(0.86, 1, time) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+            part.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+            part.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
+        }
     }
 
     private void UpdateBars()
@@ -466,12 +533,24 @@ public sealed class DynamicIslandWindow : ShellWindow
     {
         var m = S.ShowMedia ? MediaHub.Current : null;
         string media = m is null || string.IsNullOrWhiteSpace(m.Title) ? "" : $"{m.Title}|{m.Artist}|{m.App}|{m.IsPlaying}|{m.Index}/{m.Count}|{m.CanSeek}|{m.Duration}|{m.Artwork?.GetHashCode()}";
-        string timer = _timerEnd is not null ? "T" + TimerText() : _stopwatch is not null ? "S" + StopwatchText() : "";
+        string timer = _timerEnd is not null ? "T" : _stopwatch is not null ? "S" : "";
         bool muted = GlassDesk.Interop.Audio.Get()?.muted == true;
-        return $"{media}#{timer}#{DateTime.Now:HH:mm}#{_shelf.Count}#{muted}";
+        // Die Uhrzeit gehört nicht dazu: sie ändert nur ihren Text, sonst ginge beim Minutenwechsel ein Klick verloren
+        string plan = media == "" && timer == "" && S.ShowCalendar && CalendarStore.Upcoming(1).FirstOrDefault() is { } n ? $"{n.Event.Title}|{n.Start:O}" : "";
+        return $"{media}#{timer}#{plan}#{string.Join('|', _shelf)}#{muted}";
     }
 
     private void BuildExpanded()
+    {
+        FillExpanded();
+        // Zusammengeklappte Elemente melden beim Messen die Höhe 0
+        if (_expanded.Visibility == Visibility.Collapsed) _expanded.Visibility = Visibility.Hidden;
+        // Höhe nach dem Inhalt richten, damit keine leere Fläche bleibt und nichts abgeschnitten wird
+        _expanded.Measure(new Size(_expanded.Width, double.PositiveInfinity));
+        ExpandedH = Math.Clamp(Math.Ceiling(_expanded.DesiredSize.Height) + 30, 90, WindowH - 30);
+    }
+
+    private void FillExpanded()
     {
         // Nicht neu bauen, während man spult oder die Lautstärke zieht
         if (_expanded.IsMouseCaptureWithin) return;
@@ -479,7 +558,7 @@ public sealed class DynamicIslandWindow : ShellWindow
         _liveProgress = null;
         _expanded.Children.Clear();
         var media = S.ShowMedia ? MediaHub.Current : null;
-        if (media is not null && !string.IsNullOrWhiteSpace(media.Title) && _timerEnd is null && _stopwatch is null)
+        if (media is not null && !string.IsNullOrWhiteSpace(media.Title))
         {
             var art = Art(media.Artwork, 72, 13);
             art.Margin = new Thickness(0, 0, 14, 0);
@@ -501,7 +580,7 @@ public sealed class DynamicIslandWindow : ShellWindow
                 sourceLabel.VerticalAlignment = VerticalAlignment.Center;
                 source = new StackPanel { Orientation = Orientation.Horizontal, Children = { prev, sourceLabel, next } };
             }
-            _expanded.Children.Add(new DockPanel
+            var player = new DockPanel
             {
                 Children =
                 {
@@ -515,20 +594,31 @@ public sealed class DynamicIslandWindow : ShellWindow
                         controls,
                     } },
                 },
-            });
+            };
+            // Timer, Stoppuhr und Ablage kommen dazu – die Musik bleibt immer bedienbar
+            var all = new StackPanel { Children = { player } };
+            if (_timerEnd is not null) all.Children.Add(TimeRow("\uE916", "Timer", TimerText, Color.FromRgb(0xFF, 0x9F, 0x0A), StopTimer, "Timer beenden"));
+            if (_stopwatch is not null) all.Children.Add(TimeRow("\uE916", "Stoppuhr", StopwatchText, Color.FromRgb(0x30, 0xD1, 0x58), StopStopwatch, "Stoppuhr anhalten"));
+            if (_shelf.Count > 0) all.Children.Add(Shelf());
+            _expanded.Children.Add(all);
             return;
         }
 
         var de = Loc.Culture;
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Width = 140, Margin = new Thickness(0, 0, 14, 0) };
-        left.Children.Add(Label(DateTime.Now.ToString("HH:mm"), 30, FontWeights.Light));
-        left.Children.Add(Label(DateTime.Now.ToString("dddd, d. MMM", de), 11.5, null, 0.65));
+        var clock = Label(DateTime.Now.ToString("HH:mm"), 30, FontWeights.Light);
+        var date = Label(DateTime.Now.ToString("dddd, d. MMM", de), 11.5, null, 0.65);
+        left.Children.Add(clock);
+        left.Children.Add(date);
+        _liveProgress = () => { clock.Text = DateTime.Now.ToString("HH:mm"); date.Text = DateTime.Now.ToString("dddd, d. MMM", de); };
         DockPanel.SetDock(left, Dock.Left);
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         if (_timerEnd is not null)
         {
             right.Children.Add(Label("Timer läuft", 11, FontWeights.SemiBold, 0.65));
-            right.Children.Add(new TextBlock { Text = TimerText(), FontSize = 26, FontWeight = FontWeights.Light, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A)) });
+            var time = new TextBlock { Text = TimerText(), Tag = "Zeit", FontSize = 26, FontWeight = FontWeights.Light, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A)) };
+            _liveProgress += () => time.Text = TimerText(); // nur der Text läuft, die Knöpfe bleiben bestehen
+            right.Children.Add(time);
             var stop = IconButton("", 11, StopTimer, "Timer beenden");
             stop.HorizontalAlignment = HorizontalAlignment.Left;
             stop.Margin = new Thickness(-7, 0, 0, 0);
@@ -537,7 +627,9 @@ public sealed class DynamicIslandWindow : ShellWindow
         else if (_stopwatch is not null)
         {
             right.Children.Add(Label("Stoppuhr", 11, FontWeights.SemiBold, 0.65));
-            right.Children.Add(new TextBlock { Text = StopwatchText(), FontSize = 26, FontWeight = FontWeights.Light, Foreground = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58)) });
+            var time = new TextBlock { Text = StopwatchText(), Tag = "Zeit", FontSize = 26, FontWeight = FontWeights.Light, Foreground = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58)) };
+            _liveProgress += () => time.Text = StopwatchText();
+            right.Children.Add(time);
             var stop = IconButton("\uE711", 11, StopStopwatch, "Stoppuhr anhalten");
             stop.HorizontalAlignment = HorizontalAlignment.Left;
             stop.Margin = new Thickness(-7, 0, 0, 0);
@@ -571,6 +663,24 @@ public sealed class DynamicIslandWindow : ShellWindow
         _expanded.Children.Add(page);
     }
 
+    /// <summary>Laufende Zeit als eigene Zeile unter der Musik.</summary>
+    private FrameworkElement TimeRow(string glyph, string name, Func<string> text, Color color, Action stop, string tip)
+    {
+        var time = new TextBlock { Text = text(), Tag = "Zeit", FontSize = 17, FontWeight = FontWeights.Medium, Foreground = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center };
+        _liveProgress += () => time.Text = text();
+        var label = Label(Loc.T(name), 12, FontWeights.SemiBold, 0.75);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.Margin = new Thickness(8, 0, 0, 0);
+        var end = IconButton("\uE711", 10, stop, tip);
+        DockPanel.SetDock(end, Dock.Right);
+        DockPanel.SetDock(time, Dock.Right);
+        return new Border
+        {
+            Height = 34, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(12, 0, 5, 0), CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF)),
+            Child = new DockPanel { Children = { end, time, new StackPanel { Orientation = Orientation.Horizontal, Children = { Glyph(glyph, 12), label } } } },
+        };
+    }
+
     /// <summary>Schnellaktionen: Bildschirmfoto, Ton aus, Rechner, Explore 26, PC sperren.</summary>
     private FrameworkElement QuickActions()
     {
@@ -593,7 +703,7 @@ public sealed class DynamicIslandWindow : ShellWindow
         row.Children.Add(Action("\uE722", "Bildschirmfoto", () => { SetExpanded(false); ShellActions.Launch("ms-screenclip:"); }));
         row.Children.Add(Action(muted ? "\uE74F" : "\uE767", muted ? "Ton einschalten" : "Ton ausschalten", () => { GlassDesk.Interop.Audio.SetMute(!muted); Refresh(); }, muted));
         row.Children.Add(Action("\uE8EF", "Rechner", () => { SetExpanded(false); ShellActions.Launch("calc.exe"); }));
-        row.Children.Add(Action("\uE8B7", "Explore 26", () => { SetExpanded(false); Finder.FinderWindow.OpenNew(null); }));
+        row.Children.Add(Action("\uE8B7", "Explore 26", () => { SetExpanded(false); Finder.FinderWindow.Return(); }));
         row.Children.Add(Action("\uE787", "Kalender", () => { SetExpanded(false); Windows.CalendarWindow.Open(null); }));
         row.Children.Add(Action("\uE72E", "PC sperren", () => { SetExpanded(false); Win.LockWorkStation(); }));
         row.Children.Add(Action("\uE713", "Einstellungen", () => { SetExpanded(false); ((App)Application.Current).OpenSettings("island"); }));
@@ -630,7 +740,7 @@ public sealed class DynamicIslandWindow : ShellWindow
             {
                 if (down is not { } d || e.LeftButton != MouseButtonState.Pressed || (e.GetPosition(chip) - d).Length < 6) return;
                 down = null;
-                var data = new DataObject(DataFormats.FileDrop, new[] { p });
+                var data = DragGhost.FileData([p]);
                 if (DragDrop.DoDragDrop(chip, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link) != DragDropEffects.None)
                 { _shelf.Remove(p); Refresh(); }
             };
@@ -647,22 +757,64 @@ public sealed class DynamicIslandWindow : ShellWindow
 
     private void CheckNear()
     {
-        if (!IsVisible || _expandedWanted || !Win.GetCursorPos(out var p)) return;
-        double sc = Monitor.DpiScale;
-        double cx = Monitor.Bounds.Left + Monitor.Width / 2.0, halfW = ExpandedW * sc / 2, bottom = Monitor.Bounds.Top + (ExpandedH + 40) * sc;
-        bool near = p.X > cx - halfW - 120 * sc && p.X < cx + halfW + 120 * sc && p.Y >= Monitor.Bounds.Top - 2 && p.Y < bottom + 80 * sc;
-        if (near == _isNear) return;
-        _isNear = near;
-        if (near)
+        if (!IsVisible || !Win.GetCursorPos(out var p)) { SetHover(false); return; }
+        Track(p.X, p.Y, Win.MouseButtonDown);
+    }
+
+    private int _coveredTicks;
+
+    /// <summary>
+    /// Entscheidet allein aus der Mausposition, ob die Maus auf der Insel steht. Meldungen von Windows reichen
+    /// dafür nicht: Liegt ein anderes Fenster darüber, kommen sie dort an und die Insel bliebe stumm.
+    /// </summary>
+    private void Track(int x, int y, bool pressed)
+    {
+        double sc = Monitor.DpiScale, slack = _hovering ? 6 * sc : 0;
+        double cx = Monitor.Bounds.Left + Monitor.Width / 2.0, top = Monitor.Bounds.Top;
+        bool inside = Math.Abs(x - cx) <= _capsule.Width * sc / 2 + slack && y >= top && y <= top + (_capsule.Margin.Top + _capsule.Height) * sc + slack;
+        bool ours = _capsule.IsMouseOver || _capsule.IsMouseCaptureWithin;
+        if (_capsule.IsMouseCaptureWithin) inside = true; // Regler wird gerade gezogen
+        // Zieht jemand ein Fenster oder eine Markierung vorbei, bleibt die Insel zu
+        if (inside && pressed && !ours && !_hovering) inside = false;
+        if (inside && !ours && !pressed)
         {
-            if (ExpandedKey() != _builtKey) BuildExpanded();
+            if (++_coveredTicks == 2) RaiseTopmost(); // etwas liegt darüber: nach vorne holen, damit auch Klicks ankommen
+            else if (_coveredTicks > 20) _coveredTicks = 0;
         }
-        else if (!_expandedWanted)
+        else _coveredTicks = 0;
+        SetHover(inside);
+
+        double halfW = ExpandedW * sc / 2, bottom = top + (ExpandedH + 40) * sc;
+        bool near = x > cx - halfW - 120 * sc && x < cx + halfW + 120 * sc && y >= top - 2 && y < bottom + 80 * sc;
+        var pace = TimeSpan.FromMilliseconds(near || _expandedWanted ? 50 : 120);
+        if (_near.Interval != pace) _near.Interval = pace;
+        if (near == _isNear || _expandedWanted) return;
+        _isNear = near;
+        if (near) Prepare();
+        else
         {
+            _expanded.Visibility = Visibility.Collapsed;
             _expanded.Children.Clear(); // weit weg: vorbereitete Ansicht wieder freigeben
             _builtKey = null;
             _liveProgress = null;
         }
+    }
+
+    private void SetHover(bool on)
+    {
+        if (_hovering == on) return;
+        _hovering = on;
+        Retarget();
+        if (on) { _leave.Stop(); if (S.ExpandOnHover) _hover.Start(); }
+        else { _hover.Stop(); _leave.Start(); }
+    }
+
+    /// <summary>Große Ansicht unsichtbar aufbauen und anordnen, damit das Aufklappen ohne Aussetzer beginnt.</summary>
+    private void Prepare()
+    {
+        if (ExpandedKey() != _builtKey) BuildExpanded();
+        _expanded.Visibility = Visibility.Hidden;
+        _expanded.UpdateLayout();
     }
 
     private void SetExpanded(bool expanded)
@@ -682,7 +834,6 @@ public sealed class DynamicIslandWindow : ShellWindow
         if (_animating) return;
         _animating = true;
         _lastFrame = TimeSpan.Zero;
-        _capsule.Effect = null; // Schatten-Effekt würde jedes Bild komplett neu berechnen
         CompositionTarget.Rendering += OnFrame;
     }
 
@@ -691,21 +842,25 @@ public sealed class DynamicIslandWindow : ShellWindow
         if (!_animating) return;
         _animating = false;
         CompositionTarget.Rendering -= OnFrame;
-        _capsule.Effect = _shadow;
     }
 
     private void OnFrame(object? sender, EventArgs e)
     {
         var t = ((RenderingEventArgs)e).RenderingTime;
         if (t == _lastFrame) return;
-        double dt = _lastFrame == TimeSpan.Zero ? 1 / 120.0 : Math.Clamp((t - _lastFrame).TotalSeconds, 0.001, 0.033);
+        double dt = _lastFrame == TimeSpan.Zero ? 1 / 120.0 : Math.Clamp((t - _lastFrame).TotalSeconds, 0.001, 0.1);
         _lastFrame = t;
-        // Leicht nachfedernd wie bei macOS/iOS (Dämpfung etwas unter kritisch)
-        const double stiffness = 420, damping = 32;
-        _vw += ((_targetW - _w) * stiffness - _vw * damping) * dt;
-        _vh += ((_targetH - _h) * stiffness - _vh * damping) * dt;
-        _w += _vw * dt;
-        _h += _vh * dt;
+        // Aufklappen federt sichtbar nach, Zuklappen läuft ruhig aus und wird nie kleiner als die Ruhegröße.
+        // In kleinen festen Schritten gerechnet: gleiche Bewegung bei 60 und 240 Hz, auch nach einem langen Bild.
+        double stiffness = _expandedWanted ? 480 : 800, damping = _expandedWanted ? 32 : 56.6;
+        for (double rest = dt; rest > 0; rest -= 0.002)
+        {
+            double step = Math.Min(rest, 0.002);
+            _vw += ((_targetW - _w) * stiffness - _vw * damping) * step;
+            _vh += ((_targetH - _h) * stiffness - _vh * damping) * step;
+            _w += _vw * step;
+            _h += _vh * step;
+        }
         if (Math.Abs(_targetW - _w) < 0.3 && Math.Abs(_targetH - _h) < 0.3 && Math.Abs(_vw) < 4 && Math.Abs(_vh) < 4)
         {
             _w = _targetW; _h = _targetH; _vw = _vh = 0;
@@ -721,18 +876,21 @@ public sealed class DynamicIslandWindow : ShellWindow
         double p = Math.Clamp((_h - S.Height) / Math.Max(1, ExpandedH - S.Height), 0, 1);
         double r = S.Height * 0.46 + (26 - S.Height * 0.46) * p;
         _capsule.CornerRadius = S.Style == "Island" ? new CornerRadius(r) : new CornerRadius(0, 0, r, r);
-        _glassTint.CornerRadius = _capsule.CornerRadius;
+        _glassTint.CornerRadius = _shade.CornerRadius = _capsule.CornerRadius;
+        _shade.Width = _capsule.Width; _shade.Height = _capsule.Height;
+        _expandedShift.X = (_capsule.Width - _expanded.Width) / 2;
         if (S.Glass && Monitor.Width > 0)
         {
             // Ausschnitt des Hintergrunds, der genau hinter der Insel liegt (Insel sitzt oben mittig)
             double sc = Monitor.DpiScale, w = _capsule.Width * sc, h = _capsule.Height * sc;
             _glassBrush.Viewbox = new Rect((Monitor.Width - w) / 2 / Monitor.Width, _capsule.Margin.Top * sc / Monitor.Height, w / Monitor.Width, h / Monitor.Height);
         }
-        _compact.Opacity = Math.Max(0, 1 - p * 2.4);
+        _compact.Opacity = Math.Max(0, 1 - p * 5); // ist weg, bevor die große Ansicht erscheint
         _compact.Visibility = p > 0.5 ? Visibility.Collapsed : Visibility.Visible;
-        double e = Math.Clamp((p - 0.35) / 0.65, 0, 1);
+        double e = Math.Clamp((p - 0.2) / 0.6, 0, 1);
         _expanded.Opacity = e * e * (3 - 2 * e); // weich ein- und ausblenden
-        _expandedScale.ScaleX = _expandedScale.ScaleY = 0.94 + 0.06 * e;
-        _expanded.Visibility = p < 0.05 && !_expandedWanted ? Visibility.Collapsed : Visibility.Visible;
+        // Der Inhalt wächst mit der Insel mit und wird dadurch seitlich nie abgeschnitten
+        _expandedScale.ScaleX = _expandedScale.ScaleY = Math.Min(0.88 + 0.12 * e, _capsule.Width / ExpandedW);
+        _expanded.Visibility = p < 0.05 && !_expandedWanted ? _builtKey is not null && _isNear ? Visibility.Hidden : Visibility.Collapsed : Visibility.Visible;
     }
 }

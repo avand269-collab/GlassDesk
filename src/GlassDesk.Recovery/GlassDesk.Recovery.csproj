@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
+    <StartupObject>GlassDesk.Recovery.Program</StartupObject>
     <AssemblyName>GlassDesk.Recovery</AssemblyName>
     <RootNamespace>GlassDesk.Recovery</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>

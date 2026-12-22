@@ -23,7 +23,8 @@ namespace GlassDesk.App.Shell;
 public partial class DesktopWindow : ShellWindow
 {
     private const int WM_WINDOWPOSCHANGING = 0x0046;
-    private const string DragFormat = "GlassDeskDesktopItems";
+    /// <summary>Gerade werden Symbole vom Schreibtisch gezogen (gilt für alle Monitore).</summary>
+    private static bool _draggingDesktopItems;
     public const string WidgetDragFormat = "GlassDeskWidget";
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
     private static readonly uint WM_TASKBARCREATED = RegisterWindowMessage("TaskbarCreated");
@@ -428,11 +429,23 @@ public partial class DesktopWindow : ShellWindow
         _dragArmed = false;
         var paths = SelectionPaths.ToArray();
         if (paths.Length == 0) return;
-        var data = new DataObject(DataFormats.FileDrop, paths);
-        data.SetData(DragFormat, true);
         var sel = Selection;
-        DragGhost.Run((DependencyObject)sender, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
-            sel.Select(i => i.Icon).ToList(), sel.Count == 1 ? sel[0].Name : $"{sel.Count} Objekte", sel.Count);
+        _draggingDesktopItems = true;
+        try
+        {
+            DragGhost.Run((DependencyObject)sender, DragGhost.FileData(paths), DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link,
+                sel.Select(i => i.Icon).ToList(), sel.Count == 1 ? sel[0].Name : $"{sel.Count} Objekte", sel.Count);
+        }
+        finally { _draggingDesktopItems = false; }
+    }
+
+    /// <summary>Programm-Symbol unter der Maus: Dateien darauf werden damit geöffnet, nicht verschoben.</summary>
+    private static FileItem? ProgramUnder(DragEventArgs e, string[]? files)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is FrameworkElement { DataContext: FileItem { IsFolder: false, IsRealFile: true } i })
+                return files is { Length: > 0 } && !files.Contains(i.Path, StringComparer.OrdinalIgnoreCase) && ShellActions.IsProgram(i.Path) ? i : null;
+        return null;
     }
 
     /// <summary>Ordner-Symbol unter der Maus, falls die gezogenen Dateien hineingelegt werden sollen.</summary>
@@ -449,11 +462,13 @@ public partial class DesktopWindow : ShellWindow
     private void OnDragOver(object sender, DragEventArgs e)
     {
         var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+        DropHighlight.Over(e.OriginalSource, FolderUnder(e, files) ?? ProgramUnder(e, files));
         if (e.Data.GetDataPresent(WidgetDragFormat)) e.Effects = DragDropEffects.Copy;
         else if (files is null || files.Length == 0) e.Effects = DragDropEffects.None;
         else if (FolderUnder(e, files) is { } folder)
             e.Effects = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) || !SameDrive(files[0], folder.Path) ? DragDropEffects.Copy : DragDropEffects.Move;
-        else e.Effects = e.Data.GetDataPresent(DragFormat) ? DragDropEffects.Move : DragDropEffects.Move | DragDropEffects.Copy;
+        else if (ProgramUnder(e, files) is not null) e.Effects = DragDropEffects.Copy;
+        else e.Effects = _draggingDesktopItems ? DragDropEffects.Move : DragDropEffects.Move | DragDropEffects.Copy;
         e.Handled = true;
     }
 
@@ -467,6 +482,10 @@ public partial class DesktopWindow : ShellWindow
         }
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
         e.Handled = true;
+        DropHighlight.Clear();
+        // GlassDesk verschiebt selbst. „Verschoben“ zu melden würde der Quelle erlauben, das Original zu löschen – auch nach einem Abbruch.
+        e.Effects = DragDropEffects.Copy;
+        if (ProgramUnder(e, files) is { } program) { ShellActions.OpenFilesWith(program.Path, files); return; }
         if (FolderUnder(e, files) is { } folder)
         {
             // Auf einen Ordner gezogen: wirklich hineinlegen
@@ -475,10 +494,19 @@ public partial class DesktopWindow : ShellWindow
             ReloadIcons();
             return;
         }
-        if (e.Data.GetDataPresent(DragFormat))
+        if (_draggingDesktopItems)
         {
             // Symbol auf diesen Monitor verschieben – die Datei bleibt, wo sie ist
+            var before = files.ToDictionary(f => f, f => S.IconMonitors.TryGetValue(f, out var m) ? m : null);
+            if (before.Values.All(m => m == Monitor.DeviceName)) return;
             foreach (var f in files) S.IconMonitors[f] = Monitor.DeviceName;
+            FileUndo.Push("Symbol verschieben", () =>
+            {
+                foreach (var (f, m) in before) if (m is null) S.IconMonitors.Remove(f); else S.IconMonitors[f] = m;
+                App.SaveSettings();
+                ShellHost.Current?.RefreshDesktopIcons();
+                return true;
+            });
             App.SaveSettings();
             ShellHost.Current?.RefreshDesktopIcons();
             return;
@@ -496,6 +524,7 @@ public partial class DesktopWindow : ShellWindow
         var paths = SelectionPaths;
         if (ctrl && e.Key == Key.A) foreach (var i in _items) i.IsSelected = true;
         else if (ctrl && e.Key == Key.V) FileOps.Paste(UserDesktop);
+        else if (ctrl && e.Key == Key.Z) { if (FileUndo.CanUndo) { FileUndo.Undo(); ReloadIcons(); } }
         else if (sel.Count == 0) return;
         else if (e.Key == Key.Enter) foreach (var i in sel) ShellActions.OpenFile(i.Path);
         else if (e.Key == Key.Space && sel.Count == 1 && sel[0].IsRealFile)
@@ -581,6 +610,7 @@ public partial class DesktopWindow : ShellWindow
             }));
         if (create.Items.Count > 0) m.Items.Add(create);
         m.Items.Add(Item("Einfügen", () => FileOps.Paste(UserDesktop), "Strg+V", FileOps.ClipboardHasFiles()));
+        m.Items.Add(Item("Widerrufen", () => { FileUndo.Undo(); ReloadIcons(); }, "Strg+Z", FileUndo.CanUndo));
         m.Items.Add(new Separator());
         m.Items.Add(Item("App hinzufügen …", AppPickerWindow.ShowPicker));
         if (_isPrimary) m.Items.Add(Item("Widgets bearbeiten …", EditWidgets));

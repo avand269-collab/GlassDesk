@@ -231,6 +231,7 @@ public sealed class MediaService : IDisposable
         {
             var props = await s.TryGetMediaPropertiesAsync();
             if (_disposed || version != _version) return; // eine neuere Abfrage ist schon unterwegs
+            if (props is null) return; // die App hat die Wiedergabe gerade beendet
             var app = s.SourceAppUserModelId ?? "";
             if (app.Contains('!')) app = app[..app.IndexOf('!')];
             var key = $"{props.Title}|{props.Artist}|{app}";
@@ -246,9 +247,10 @@ public sealed class MediaService : IDisposable
                 _index, _count, CanSeek(s));
             Changed?.Invoke(_last);
         }
+        // „Gerät nicht bereit“: die App wechselt gerade den Titel, das nächste Ereignis bringt ihn
+        catch (System.Runtime.InteropServices.COMException ex) when ((uint)ex.HResult == 0x80070015) { }
         catch (Exception ex)
         {
-            // z. B. 0x80070015, wenn die abspielende App gerade wechselt – beim nächsten Ereignis klappt es wieder
             Log.Warn("Medieninfo nicht lesbar", ex);
         }
     }
